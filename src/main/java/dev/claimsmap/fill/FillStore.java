@@ -23,17 +23,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.stream.Stream;
 
-/**
- * On-disk storage, rooted at {@code <game dir>/claimsmap/<map host>/}:
- * <pre>
- *   tiles/&lt;world&gt;/&lt;zoom&gt;/&lt;x&gt;_&lt;z&gt;.png   cached squaremap tiles (never re-downloaded)
- *   tiles/&lt;world&gt;/&lt;zoom&gt;/&lt;x&gt;_&lt;z&gt;.missing  marker for tiles the map doesn't have
- *   fills/areas.json                   list of filled areas
- *   fills/&lt;id&gt;/&lt;rx&gt;_&lt;rz&gt;.png           filled pixels for one 512x512 region (full res)
- *   fills/&lt;id&gt;/&lt;rx&gt;_&lt;rz&gt;_low.png       same, 128x128, used when zoomed out
- *   calibration/&lt;dimension&gt;.bin        learned squaremap -> JourneyMap colour statistics
- * </pre>
- */
 public final class FillStore {
     public static final int REGION = 512;
     public static final int LOW = 128;
@@ -43,7 +32,6 @@ public final class FillStore {
     private FillStore() {
     }
 
-    /** One filled area as stored in areas.json. */
     public static final class FillArea {
         public int id;
         public String dimension; // e.g. minecraft:overworld
@@ -61,14 +49,10 @@ public final class FillStore {
         }
     }
 
-    // ---------------------------------------------------------------- paths
-
-    /** Storage root of the map active in the current world. */
     public static Path root() {
         return rootFor(ActiveMap.url());
     }
 
-    /** Storage root for one web map: {@code <game dir>/claimsmap/<map host>}. */
     public static Path rootFor(String url) {
         String host = null;
         try {
@@ -102,8 +86,6 @@ public final class FillStore {
     static String safe(String s) {
         return s.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9._-]", "_");
     }
-
-    // ---------------------------------------------------------------- areas
 
     public static synchronized List<FillArea> loadAreas() {
         Path f = fillsDir().resolve("areas.json");
@@ -158,9 +140,6 @@ public final class FillStore {
         }
     }
 
-    // ---------------------------------------------------------------- images (ARGB int arrays)
-
-    /** Reads a PNG as ARGB pixels, or null if missing/unreadable. Result is always w*h of the image. */
     public static int[] readArgb(Path file, int expectedSize) {
         if (!Files.exists(file)) return null;
         try {
@@ -169,7 +148,6 @@ public final class FillStore {
             int w = img.getWidth(), h = img.getHeight();
             int[] px = img.getRGB(0, 0, w, h, null, 0, w);
             if (w == expectedSize && h == expectedSize) return px;
-            // Unexpected size: nearest-neighbour resample to the expected size.
             int[] out = new int[expectedSize * expectedSize];
             for (int y = 0; y < expectedSize; y++) {
                 int sy = y * h / expectedSize;

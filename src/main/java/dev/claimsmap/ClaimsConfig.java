@@ -12,11 +12,9 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Simple JSON config stored at config/claimsmap.json. */
 public final class ClaimsConfig {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
-    /** One web map the player can pick for a world (e.g. one Blossomcraft server behind the hub). */
     public static final class MapProfile {
         public String name;
         public String url;
@@ -30,40 +28,18 @@ public final class ClaimsConfig {
         }
     }
 
-    /** The web maps to choose from. Edit this list to add/rename servers. */
     public List<MapProfile> maps = defaultMaps();
-    /**
-     * When joining a world on a server whose address contains this text (case-insensitive) that hasn't been
-     * assigned a map yet, ask which map it is. Empty = ask on every multiplayer server.
-     */
     public String promptServerMatch = "blossomcraft";
-    /**
-     * Detect the server on join / server change from the tab list header & footer (Blossomcraft shows the
-     * server name there; the own tab name and sidebar title are checked too). A detected server wins over the
-     * remembered choice and is remembered for the world.
-     */
     public boolean autoDetectServer = true;
-    /** How often claims are re-checked (cheap: unchanged data is not downloaded again). */
     public int refreshMinutes = 15;
-    /** Whether claims are drawn (toggled by the fullscreen map side button). */
     public boolean showClaims = true;
-    /** Draw squaremap polylines such as the world border. */
     public boolean showWorldBorder = true;
-    /** Show claims on the minimap as well as the fullscreen map. */
     public boolean showOnMinimap = true;
-    /** Fill opacity used when the marker JSON doesn't specify one (squaremap/Leaflet default is 0.2). */
     public float defaultFillOpacity = 0.2f;
-    /**
-     * Upper bound on claim overlays registered with JourneyMap at once. When more are in view
-     * (zoomed far out) the largest claims win. Keeps the fullscreen map smooth.
-     */
     public int maxOverlays = 6000;
-    /** Show map areas filled in from squaremap tiles. */
     public boolean showFills = true;
-    /** Largest selection (blocks per side) allowed for a map fill import. */
     public int maxFillSize = 8192;
 
-    /** Legacy (1.0 - 1.3): single map URL. Migrated into {@link #maps} on load. */
     public String mapUrl;
 
     static List<MapProfile> defaultMaps() {
@@ -98,7 +74,6 @@ public final class ClaimsConfig {
         return c;
     }
 
-    /** Clamp/normalize values (used after loading and after editing in the config screen). */
     public void sanitize() {
         if (refreshMinutes < 1) refreshMinutes = 1;
         if (refreshMinutes > 24 * 60) refreshMinutes = 24 * 60;
@@ -113,7 +88,7 @@ public final class ClaimsConfig {
             p.name = p.name.trim();
             p.url = normalizeUrl(p.url);
         }
-        // Migrate the old single-URL setting.
+        // migrate the old single-URL setting
         if (mapUrl != null && !mapUrl.isBlank()) {
             String u = normalizeUrl(mapUrl);
             boolean known = maps.stream().anyMatch(p -> p.url.equalsIgnoreCase(u));
@@ -133,7 +108,6 @@ public final class ClaimsConfig {
         return u;
     }
 
-    /** Replace the live config with {@code edited}, save it to disk. */
     public static void replace(ClaimsConfig edited) {
         edited.sanitize();
         instance = edited;

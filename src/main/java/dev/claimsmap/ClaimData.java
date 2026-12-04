@@ -3,12 +3,6 @@ package dev.claimsmap;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 
-/**
- * The claims of the active web map, independent of which map mod draws them.
- * <p>
- * Written on the client thread only; {@link #index()} may be read from any thread (Xaero's map threads read it
- * while building map textures). The index itself is immutable and replaced as a whole.
- */
 public final class ClaimData {
     private static volatile ClaimIndex index = ClaimIndex.EMPTY;
     private static long lastUpdated; // data last changed
@@ -22,7 +16,6 @@ public final class ClaimData {
         return index;
     }
 
-    /** New claim data for {@code url}; ignored if the player switched to another map meanwhile. */
     static void setData(String url, ClaimIndex newIndex) {
         if (url == null || !url.equals(ActiveMap.url())) return;
         index = newIndex;
@@ -32,7 +25,6 @@ public final class ClaimData {
         MapIntegrations.onClaimsChanged(newIndex);
     }
 
-    /** A refresh found the data unchanged (HTTP 304): nothing to redraw. */
     static void setUnchanged(String url) {
         if (url == null || !url.equals(ActiveMap.url())) return;
         lastChecked = System.currentTimeMillis();
@@ -45,7 +37,6 @@ public final class ClaimData {
         MapIntegrations.onStatusChanged();
     }
 
-    /** The world's map changed (or the player left): drop everything from the previous map. */
     static void onMapChanged() {
         index = ClaimIndex.EMPTY;
         lastUpdated = 0;
@@ -54,12 +45,10 @@ public final class ClaimData {
         MapIntegrations.onMapChanged();
     }
 
-    /** Claims/fills are only drawn in worlds that have been assigned a web map. */
     public static boolean hasMap() {
         return ActiveMap.current() != null;
     }
 
-    /** One-line human readable status, used by button tooltips and the settings screen. */
     public static String statusLine() {
         if (ActiveMap.current() == null) {
             return ActiveMap.inWorld() ? "No map selected for this world" : "Not in a world";

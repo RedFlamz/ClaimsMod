@@ -16,7 +16,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/** Settings screen (opened from Mod Menu). All changes apply immediately on Save / Force Reload. */
 public class ClaimsConfigScreen extends Screen {
     private static final int LABEL_W = 120;
     private static final int FIELD_W = 200;
@@ -57,12 +56,11 @@ public class ClaimsConfigScreen extends Screen {
         int halfW = (fullW - 4) / 2;
         int y = TOP;
 
-        // Keep anything typed so far if the screen is resized (init() runs again).
         String refresh = refreshBox != null ? refreshBox.getValue() : String.valueOf(working.refreshMinutes);
         String opacity = opacityBox != null ? opacityBox.getValue() : String.valueOf(Math.round(working.defaultFillOpacity * 100));
         String maxOv = maxOverlaysBox != null ? maxOverlaysBox.getValue() : String.valueOf(working.maxOverlays);
 
-        // Server / web map for the current world
+        // server / web map for the current world
         String detectedNote = ActiveMap.detected() != null ? " (detected)" : "";
         Button server = Button.builder(Component.literal("Server for this world: " + ActiveMap.displayName() + detectedNote),
                         b -> minecraft.setScreen(new ServerSelectScreen(this, false)))
@@ -187,8 +185,6 @@ public class ClaimsConfigScreen extends Screen {
                 message.isEmpty() ? GREY : messageColor);
     }
 
-    // ---------------------------------------------------------------- actions
-
     private void forceReload() {
         if (!apply()) return;
         if (ActiveMap.url() == null) {
@@ -199,7 +195,6 @@ public class ClaimsConfigScreen extends Screen {
         setMessage("Re-downloading claims for " + ActiveMap.displayName() + " ...", GREEN);
     }
 
-    /** Validate fields and apply them live. Returns false (and shows an error) if something is invalid. */
     private boolean apply() {
         Integer refresh = parseInt(refreshBox.getValue(), 1, 1440);
         if (refresh == null) return fail("Refresh time must be a whole number from 1 to 1440");
@@ -224,7 +219,7 @@ public class ClaimsConfigScreen extends Screen {
         ClaimsConfig.replace(edited);
         MapIntegrations.onSettingsChanged(minimapChanged);
         if (needsReparse) {
-            ClaimFetcher.reparse(); // style comes from parsing; uses the cached files, no download
+            ClaimFetcher.reparse();
         } else if (intervalChanged) {
             ClaimFetcher.reschedule(false);
         }

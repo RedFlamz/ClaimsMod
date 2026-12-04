@@ -12,10 +12,6 @@ import net.minecraft.resources.Identifier;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
-/**
- * 20x20 icon button for Xaero's fullscreen map side bar. For toggles the icon is dimmed while the layer is off.
- * Plain Minecraft widget (no Xaero types).
- */
 final class MapLayerButton extends AbstractButton {
     private static final int ICON_TEXTURE_SIZE = 48;
 

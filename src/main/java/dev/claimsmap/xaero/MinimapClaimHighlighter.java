@@ -6,13 +6,9 @@ import net.minecraft.world.level.Level;
 import xaero.common.minimap.highlight.AbstractHighlighter;
 import xaero.hud.minimap.info.render.compile.InfoDisplayCompiler;
 
-/**
- * Draws claims on Xaero's Minimap. Registered into every new minimap session by
- * {@code MinimapHighlighterRegistryMixin}. Only loaded when Xaero's Minimap is installed.
- */
 public final class MinimapClaimHighlighter extends AbstractHighlighter {
     public MinimapClaimHighlighter() {
-        super(false); // the minimap only shows explored terrain around the player anyway
+        super(false);
     }
 
     @Override

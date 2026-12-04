@@ -10,12 +10,6 @@ import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/**
- * The filled areas of the active web map (stored per map host in fills/areas.json), shared by every map mod.
- * <p>
- * Changed on the client thread only. {@link #all()} returns an immutable snapshot, safe to read from any thread
- * (Xaero's map threads read it while building map textures).
- */
 public final class FillAreas {
     private static final ExecutorService IO = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "ClaimsMap-FillFiles");
@@ -29,7 +23,6 @@ public final class FillAreas {
     private FillAreas() {
     }
 
-    /** All areas of the active map (newest last). */
     public static List<FillStore.FillArea> all() {
         List<FillStore.FillArea> s = snapshot;
         if (s == null) {
@@ -39,12 +32,10 @@ public final class FillAreas {
         return s;
     }
 
-    /** Changes whenever the set of areas changes (used to invalidate caches built from them). */
     public static int generation() {
         return generation;
     }
 
-    /** Areas containing block (x, z) in {@code dim}, newest first. */
     public static List<FillStore.FillArea> at(ResourceKey<Level> dim, int x, int z) {
         List<FillStore.FillArea> out = new ArrayList<>();
         String d = dim.identifier().toString();
@@ -57,7 +48,6 @@ public final class FillAreas {
         return all().size();
     }
 
-    /** The active map changed: areas are stored per map host, so read them again. */
     public static void reload() {
         snapshot = null;
         changed();

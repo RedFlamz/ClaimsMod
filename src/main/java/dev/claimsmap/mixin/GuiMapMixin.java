@@ -23,9 +23,6 @@ import xaero.map.gui.dropdown.rightclick.RightClickOption;
 
 import java.util.ArrayList;
 
-/**
- * Map Claims on Xaero's fullscreen World Map: side buttons, right-click menu entries, and the live claims overlay.
- */
 @Mixin(value = GuiMap.class, remap = false)
 public abstract class GuiMapMixin {
     @Shadow
@@ -63,11 +60,6 @@ public abstract class GuiMapMixin {
         }
     }
 
-    /**
-     * Xaero draws its overlay layer (hovered chunk, server chunk radius, export selection) into the map just
-     * before waypoints and players, with a pose in blocks relative to the floored camera. Claims are added to the
-     * same buffer here, every frame - so showing/hiding/refreshing claims is instant.
-     */
     @Inject(method = "renderServerChunkRadius", at = @At("HEAD"))
     private void claimsmap$drawClaims(int playerChunkX, int playerChunkZ, int flooredCameraX, int flooredCameraZ,
                                       PoseStack pose, VertexConsumer consumer, ClientConfigManager config,

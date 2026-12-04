@@ -8,7 +8,6 @@ import net.minecraft.network.chat.Component;
 
 import java.util.List;
 
-/** "Which server is this world?" picker. Shown on first join of a world and from the map/settings. */
 public class ServerSelectScreen extends Screen {
     private static final int W = 200;
 

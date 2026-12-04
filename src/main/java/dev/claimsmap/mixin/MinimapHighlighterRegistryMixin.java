@@ -11,7 +11,6 @@ import xaero.common.minimap.highlight.HighlighterRegistry;
 
 import java.util.List;
 
-/** Same as {@link WorldMapHighlighterRegistryMixin}, for Xaero's Minimap (see {@link XaeroMinimapHooks#onRegistryEnd}). */
 @Mixin(value = HighlighterRegistry.class, remap = false)
 public abstract class MinimapHighlighterRegistryMixin {
     @Shadow

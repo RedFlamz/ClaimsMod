@@ -11,11 +11,6 @@ import xaero.map.highlight.HighlighterRegistry;
 
 import java.util.List;
 
-/**
- * Xaero's World Map builds a new highlighter registry for every session and seals it with {@code end()}.
- * Adding our highlighter just before that is the supported point to register one (it's how Open Parties and
- * Claims is added too).
- */
 @Mixin(value = HighlighterRegistry.class, remap = false)
 public abstract class WorldMapHighlighterRegistryMixin {
     @Shadow

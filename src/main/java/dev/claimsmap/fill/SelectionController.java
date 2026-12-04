@@ -22,16 +22,11 @@ import net.minecraft.world.level.Level;
 
 import java.util.List;
 
-/**
- * Right-click menu entries on the fullscreen map plus the drag-to-select interaction used to create map fills.
- */
 public final class SelectionController {
     private static final SelectionController INSTANCE = new SelectionController();
 
-    /** PICK_FIRST: waiting for corner 1. PICK_SECOND: corner 1 set, rectangle follows the cursor. */
     private enum Mode {NONE, PICK_FIRST, PICK_SECOND}
 
-    /** A press only counts as a point if the cursor moved less than this (window pixels); otherwise it was a pan. */
     private static final double CLICK_TOLERANCE = 5;
 
     private IClientAPI api;
@@ -41,7 +36,6 @@ public final class SelectionController {
     private BlockPos start, end;
     private PolygonOverlay preview;
 
-    // Pending left press (decided on release: click = set point, drag = JourneyMap pans the map).
     private boolean pressed;
     private BlockPos pressPos;
     private ResourceKey<Level> pressDim;
@@ -54,8 +48,6 @@ public final class SelectionController {
     public void setApi(IClientAPI api) {
         this.api = api;
     }
-
-    // ---------------------------------------------------------------- right-click menu
 
     public void onPopupMenu(PopupMenuEvent.FullscreenPopupMenuEvent event) {
         ResourceKey<Level> menuDim = event.getFullscreen() != null && event.getFullscreen().getUiState() != null
@@ -79,7 +71,6 @@ public final class SelectionController {
             return;
         }
         FillStore.FillArea a = hits.get(0);
-        // Note: "empty map only" re-checks against JourneyMap now, so parts explored since then stay real map.
         FillImporter.start(new JourneyMapImagery(api), d, a.minX, a.minZ, a.maxX, a.maxZ, a.override, a.id);
     }
 
@@ -109,8 +100,6 @@ public final class SelectionController {
         Msg.ok("Deleted filled area #" + a.id + " (" + a.size() + " blocks).");
     }
 
-    // ---------------------------------------------------------------- mouse
-
     public void onClick(FullscreenMapEvent.ClickEvent e) {
         if (mode == Mode.NONE || e.getStage() != FullscreenMapEvent.Stage.PRE) return;
         if (e.getButton() == 1) { // right click cancels
@@ -119,7 +108,6 @@ public final class SelectionController {
             return;
         }
         if (e.getButton() != 0 || e.getLocation() == null) return;
-        // Don't cancel: if the mouse moves before release, JourneyMap pans the map as usual.
         Minecraft mc = Minecraft.getInstance();
         pressed = true;
         pressPos = e.getLocation();
@@ -128,7 +116,6 @@ public final class SelectionController {
         pressY = mc.mouseHandler.ypos();
     }
 
-    /** After corner 1 is set, the rectangle follows the cursor. */
     public void onMove(FullscreenMapEvent.MouseMoveEvent e) {
         if (mode != Mode.PICK_SECOND || pressed || e.getInfo() == null) return;
         BlockPos pos = e.getInfo().getBlockPos();
@@ -182,8 +169,6 @@ public final class SelectionController {
         removePreview();
         if (message != null) Msg.info(message);
     }
-
-    // ---------------------------------------------------------------- preview + hints
 
     private void updatePreview() {
         if (api == null || start == null || end == null) return;

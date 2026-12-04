@@ -15,12 +15,6 @@ import xaero.common.minimap.render.MinimapRendererHelper;
 import xaero.common.mods.SupportXaeroWorldmap;
 import xaero.hud.minimap.module.MinimapSession;
 
-/**
- * With Xaero's World Map installed, Xaero's Minimap draws the World Map's imagery (not its own tiles), so claims -
- * drawn live on the World Map rather than baked into that imagery - need to be drawn here too. They go into the
- * overlay buffer Xaero uses for slime chunks, just before the map tiles are queued.
- * Applied only when both Xaero mods are installed.
- */
 @Mixin(value = SupportXaeroWorldmap.class, remap = false)
 public abstract class MinimapWorldMapRenderMixin {
     @Unique

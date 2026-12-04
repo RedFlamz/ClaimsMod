@@ -24,19 +24,11 @@ import xaero.map.gui.dropdown.rightclick.RightClickOption;
 
 import java.util.List;
 
-/**
- * Map Claims controls on Xaero's fullscreen World Map: layer buttons in the left side bar and "Map Claims" /
- * "Map Fill" entries in the right-click menu (called from {@code GuiMapMixin}). Only loaded with Xaero's World Map.
- * <p>
- * Selecting a fill area: right-click one corner > "Map Fill: start area here", then right-click the opposite
- * corner > "Map Fill: fill to here".
- */
 public final class XaeroMapScreen {
     private static final Identifier CLAIMS_ICON = Identifier.fromNamespaceAndPath(ClaimsMapClient.MOD_ID, "textures/gui/claims.png");
     private static final Identifier FILL_ICON = Identifier.fromNamespaceAndPath(ClaimsMapClient.MOD_ID, "textures/gui/fill.png");
     private static final Identifier SERVER_ICON = Identifier.fromNamespaceAndPath(ClaimsMapClient.MOD_ID, "textures/gui/server.png");
 
-    /** First corner of a fill selection in progress, or null. */
     private static ResourceKey<Level> cornerDim;
     private static int cornerX, cornerZ;
     private static boolean selecting;
@@ -44,12 +36,9 @@ public final class XaeroMapScreen {
     private XaeroMapScreen() {
     }
 
-    // ---------------------------------------------------------------- side bar
-
-    /** Adds the buttons above Xaero's own ones in the bottom-left column (free slots at height-140 and up). */
     public static void addButtons(GuiMap screen) {
         int x = 0, y = screen.height - 140;
-        if (y < 40) return; // window too small: Xaero's own buttons already fill the column
+        if (y < 40) return;
         screen.addButton(new MapLayerButton(x, y - 40, SERVER_ICON, null,
                 () -> Minecraft.getInstance().setScreen(new ServerSelectScreen(screen, false)),
                 () -> Component.literal("Map Claims - server: " + ActiveMap.displayName()
@@ -63,8 +52,6 @@ public final class XaeroMapScreen {
                 () -> Component.literal("Claims: " + (ClaimsConfig.get().showClaims ? "Shown" : "Hidden")
                         + "\n" + ClaimData.statusLine())));
     }
-
-    // ---------------------------------------------------------------- right-click menu
 
     public static void addRightClickOptions(GuiMap screen, List<RightClickOption> options, int x, int z,
                                             ResourceKey<Level> dim) {
@@ -109,9 +96,6 @@ public final class XaeroMapScreen {
         }
     }
 
-    // ---------------------------------------------------------------- selection preview
-
-    /** Block under the mouse on the fullscreen map this frame (set by GuiMapMixin). */
     private static int mouseX, mouseZ;
     private static ResourceKey<Level> mouseDim;
 
@@ -121,7 +105,6 @@ public final class XaeroMapScreen {
         mouseDim = dim;
     }
 
-    /** While picking the second corner, a rectangle from corner 1 to the mouse (drawn by XaeroClaimOverlay). */
     static void drawSelection(Matrix4f pose, VertexConsumer vc, int camX, int camZ, double line) {
         if (!selecting || cornerDim == null || !cornerDim.equals(mouseDim)) return;
         float x1 = Math.min(cornerX, mouseX) - camX, x2 = Math.max(cornerX, mouseX) + 1 - camX;

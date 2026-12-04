@@ -11,17 +11,8 @@ import xaero.map.pool.buffer.PoolTextureDirectBufferUnit;
 
 import java.nio.ByteBuffer;
 
-/**
- * Xaero's World Map knows whether a chunk has been explored when it applies highlights, but doesn't tell the
- * highlighters. Map fill needs it (fill only shows where the map is unexplored), so it is handed over in a
- * thread-local for the duration of the call.
- * <p>
- * Afterwards, for unexplored chunks, our pixels are made opaque: Xaero keeps the original pixel's alpha, which is
- * 0 for terrain it has never seen, so fill drawn there could otherwise come out invisible.
- */
 @Mixin(value = DimensionHighlighterHandler.class, remap = false)
 public abstract class WorldMapHighlightApplyMixin {
-    /** Hover tooltips: let our highlighter report claims while Xaero looks up the text (see XaeroHighlightContext). */
     @Inject(method = "getBlockHighlightTooltip", at = @At("HEAD"))
     private void claimsmap$tooltipStart(int x, int z, boolean discovered, boolean subtle,
                                         CallbackInfoReturnable<Component> cir) {
@@ -57,7 +48,6 @@ public abstract class WorldMapHighlightApplyMixin {
         if (discovered || ours == null || result == null) return;
         ByteBuffer buf = result.getDirectBuffer();
         if (buf == null) return;
-        // Same pixel addressing as Xaero: 64x64 tile, this chunk at (innerX, innerZ) * 16; alpha in the low byte.
         int base = (innerZ << 4) << 6 | (innerX << 4);
         for (int i = 0; i < 256; i++) {
             if ((ours[i] & 255) == 0) continue;

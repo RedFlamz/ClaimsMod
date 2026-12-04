@@ -11,7 +11,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public class ClaimsMapClient implements ClientModInitializer {
-    public static final String MOD_ID = "claimsmap"; // config files, saved fills and the update path depend on it
+    public static final String MOD_ID = "claimsmap";
     public static final String MOD_NAME = "Map Claims";
     public static final Logger LOGGER = LoggerFactory.getLogger("MapClaims");
 
@@ -21,7 +21,6 @@ public class ClaimsMapClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
-        // Fabric can't express "JourneyMap OR Xaero" in fabric.mod.json, so the requirement is checked here.
         if (!MapIntegrations.any()) {
             throw new IllegalStateException(MOD_NAME + " needs a map mod: install JourneyMap, Xaero's Minimap "
                     + "or Xaero's World Map (any one of them, or several).");
@@ -29,7 +28,6 @@ public class ClaimsMapClient implements ClientModInitializer {
         LOGGER.info("{} starting with: {}", MOD_NAME, MapIntegrations.installed());
         ClaimsConfig.get();
 
-        // Unbound by default; the same toggles are on the fullscreen map's side buttons (JourneyMap and Xaero).
         KeyMapping.Category category = KeyMapping.Category.register(Identifier.fromNamespaceAndPath(MOD_ID, "main"));
         toggleClaimsKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.claimsmap.toggle_claims", InputConstants.Type.KEYSYM, InputConstants.UNKNOWN.getValue(), category));
@@ -43,7 +41,7 @@ public class ClaimsMapClient implements ClientModInitializer {
             MapIntegrations.tick();
             handleKeys(client);
         });
-        // start() is idempotent; the JourneyMap plugin calls it too.
+        // start() is idempotent; the JourneyMap plugin calls it too
         ClaimFetcher.start();
     }
 
@@ -63,7 +61,6 @@ public class ClaimsMapClient implements ClientModInitializer {
         }
     }
 
-    /** Show/hide claims on every installed map (side buttons, key binding). */
     public static void setClaimsShown(boolean show) {
         ClaimsConfig cfg = ClaimsConfig.get();
         if (cfg.showClaims == show) return;
@@ -72,7 +69,6 @@ public class ClaimsMapClient implements ClientModInitializer {
         MapIntegrations.onSettingsChanged(false);
     }
 
-    /** Show/hide map fill on every installed map (side buttons, key binding). */
     public static void setFillsShown(boolean show) {
         ClaimsConfig cfg = ClaimsConfig.get();
         if (cfg.showFills == show) return;

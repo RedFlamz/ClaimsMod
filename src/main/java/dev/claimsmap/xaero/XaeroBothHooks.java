@@ -6,7 +6,6 @@ import xaero.common.mods.WorldMapHighlighter;
 
 import java.util.List;
 
-/** Code that touches both Xaero mods at once. Only loaded when the Minimap AND the World Map are installed. */
 final class XaeroBothHooks {
     private XaeroBothHooks() {
     }

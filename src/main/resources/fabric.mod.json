@@ -5,7 +5,6 @@
   "name": "Map Claims",
   "description": "Shows land claims from squaremap web maps on JourneyMap or Xaero's Minimap / World Map (needs at least one of them). On JourneyMap and Xaero's World Map it can also fill unexplored map areas from the web map's tiles. Comes set up for the Blossomcraft servers (detected automatically from the tab list); other squaremap servers can be added in config/claimsmap.json.",
   "authors": ["RedFlamz"],
-  "contributors": ["Claude (Anthropic)"],
   "license": "MIT",
   "icon": "assets/claimsmap/textures/gui/claims.png",
   "environment": "client",

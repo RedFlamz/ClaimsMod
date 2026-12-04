@@ -10,10 +10,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * Immutable spatial index of claim shapes (512-block grid per dimension). Built on the fetcher thread so the
- * client thread only has to swap a reference when new data arrives.
- */
 public final class ClaimIndex {
     public static final int CELL_SHIFT = 9;
     private static final int LARGE_SHAPE = 8192; // shapes wider than this skip the grid
@@ -37,15 +33,10 @@ public final class ClaimIndex {
         return all.size();
     }
 
-    /** Shapes too large for the grid in {@code dim} (checked against every view). */
     public List<ClaimShape> large(ResourceKey<Level> dim) {
         return large.getOrDefault(dim, List.of());
     }
 
-    /**
-     * Calls {@code out} once for every shape whose box overlaps [x1, x2) x [z1, z2). A shape stored in several
-     * cells is reported only from the first cell of the box that it touches, so no de-duplication set is needed.
-     */
     public void forEachInBox(ResourceKey<Level> dim, int x1, int z1, int x2, int z2, java.util.function.Consumer<ClaimShape> out) {
         for (ClaimShape s : large(dim)) {
             if (s.maxX() > x1 && s.minX() < x2 && s.maxZ() > z1 && s.minZ() < z2) out.accept(s);
@@ -79,7 +70,6 @@ public final class ClaimIndex {
         }
     }
 
-    /** Shapes touching the 512-block grid cell (cx, cz) - the same grid as map regions. */
     public List<ClaimShape> cell(ResourceKey<Level> dim, int cx, int cz) {
         Map<Long, List<ClaimShape>> dimGrid = grid.get(dim);
         if (dimGrid == null) return List.of();

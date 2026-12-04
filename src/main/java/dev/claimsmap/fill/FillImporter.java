@@ -24,17 +24,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
-/**
- * Builds a filled area from squaremap tiles:
- * <ol>
- *   <li>download the squaremap tiles covering the selection (cached on disk, never downloaded twice)</li>
- *   <li>ask the local map (JourneyMap) for its own imagery of the same regions, if available</li>
- *   <li>learn a squaremap -> JourneyMap colour mapping from pixels both maps have</li>
- *   <li>write images containing the colour-adjusted squaremap pixels for the parts of the selection
- *       JourneyMap has no data for (or everything, in override mode)</li>
- * </ol>
- * Filled areas are static: they are only created here, never refreshed automatically.
- */
 public final class FillImporter {
     private static final int R = FillStore.REGION;
 
@@ -55,29 +44,20 @@ public final class FillImporter {
         return busy;
     }
 
-    /** Current progress text, or null when idle. */
     public static String progress() {
         return progress;
     }
 
-    /**
-     * The local map's own imagery, used to learn colours and to leave explored parts alone. JourneyMap provides
-     * it ({@link JourneyMapImagery}); Xaero's maps don't, so their fills keep every squaremap pixel and Xaero
-     * decides at draw time to show them only on chunks it hasn't explored.
-     */
     public interface Imagery {
-        /** ARGB 512x512 for region (rx, rz), transparent where unexplored, or null. Called off the client thread. */
         int[] region(ResourceKey<Level> dim, int rx, int rz);
 
         String name();
     }
 
-    /** @param imagery the local map's imagery, or null (no comparison: saved colour statistics only) */
     public static void start(Imagery imagery, ResourceKey<Level> dim, int x1, int z1, int x2, int z2, boolean override) {
         start(imagery, dim, x1, z1, x2, z2, override, 0);
     }
 
-    /** @param replaceId if &gt; 0, this existing area is deleted once the new one has been built successfully */
     public static void start(Imagery imagery, ResourceKey<Level> dim, int x1, int z1, int x2, int z2, boolean override,
                              int replaceId) {
         if (busy) {
@@ -131,8 +111,6 @@ public final class FillImporter {
         Msg.info("Importing " + (maxX - minX + 1) + "x" + (maxZ - minZ + 1) + " blocks (" + n + " map tile"
                 + (n == 1 ? "" : "s") + (override ? ", override mode" : "") + ")...");
 
-        // Also learn colours from a ring of surrounding tiles (same biomes nearby = better local match),
-        // unless the selection is already large.
         List<int[]> calibrationOnly = new ArrayList<>();
         if (n <= 36) {
             for (int rx = rx0 - 1; rx <= rx1 + 1; rx++) {
@@ -145,15 +123,14 @@ public final class FillImporter {
         pass1.addAll(calibrationOnly);
         int total = pass1.size();
 
-        // ---- pass 1: fetch tiles + JourneyMap imagery, learn colours locally, remember where JourneyMap has data
         ColorCalibration global = ColorCalibration.load(dimId);
         ColorCalibration local = new ColorCalibration();
         Map<Long, BitSet> jmHasData = new HashMap<>();
-        int[] counts = prefetch(base, world, zoom, pass1); // parallel download of tiles not cached yet
+        int[] counts = prefetch(base, world, zoom, pass1);
         int downloaded = counts[0], cached = counts[1];
         for (int i = 0; i < total; i++) {
             int rx = pass1.get(i)[0], rz = pass1.get(i)[1];
-            if (imagery == null) break; // nothing to compare with: keep every squaremap pixel
+            if (imagery == null) break;
             progress = "Comparing with " + imagery.name() + " " + (i + 1) + "/" + total + "...";
             TileResult tile = tile(base, world, zoom, rx, rz);
             if (tile.pixels == null && i >= n) continue; // nothing to learn from
@@ -171,7 +148,7 @@ public final class FillImporter {
             }
             if (i < n) jmHasData.put(key(rx, rz), mask);
         }
-        // Model: local statistics first, the saved global statistics fill in materials not seen locally.
+        // local statistics first and the saved global statistics fill in materials not seen locally
         ColorCalibration cal = local.copy();
         cal.merge(global, local.samples() >= 20000 ? 0.25 : 1.0);
         cal.fit();
@@ -185,7 +162,6 @@ public final class FillImporter {
             return;
         }
 
-        // ---- pass 2: build fill images
         FillStore.FillArea area = new FillStore.FillArea();
         area.id = nextId();
         area.dimension = dimId;
@@ -249,9 +225,7 @@ public final class FillImporter {
                 + " tile(s); " + tiles + "; " + calText + ".");
     }
 
-    // ---------------------------------------------------------------- helpers
-
-    /** squaremap draws unrendered chunks inside rendered regions as opaque black. */
+    // squaremap draws unrendered chunks inside rendered regions as opaque black
     static boolean hasData(int argb) {
         return (argb >>> 24) > 0 && (argb & 0xFFFFFF) != 0;
     }
@@ -269,14 +243,12 @@ public final class FillImporter {
     private record TileResult(int[] pixels, boolean downloaded) {
     }
 
-    /** Returns the squaremap tile for a region from the disk cache, downloading it only if never fetched before. */
     private static TileResult tile(String base, String world, int zoom, int rx, int rz) throws Exception {
         boolean downloaded = ensureTile(base, world, zoom, rx, rz);
         Path png = FillStore.tileFile(base, world, zoom, rx, rz, ".png");
         return new TileResult(Files.exists(png) ? FillStore.readArgb(png, R) : null, downloaded);
     }
 
-    /** Make sure a tile is in the disk cache (or marked missing). Returns true if it had to be downloaded. */
     private static boolean ensureTile(String base, String world, int zoom, int rx, int rz) throws Exception {
         Path png = FillStore.tileFile(base, world, zoom, rx, rz, ".png");
         Path missing = FillStore.tileFile(base, world, zoom, rx, rz, ".missing");
@@ -295,7 +267,6 @@ public final class FillImporter {
         return true;
     }
 
-    /** Download all uncached tiles with a few parallel connections. Returns {downloaded, fromCache}. */
     private static int[] prefetch(String base, String world, int zoom, List<int[]> regions) throws Exception {
         int[] counts = new int[2];
         List<int[]> todo = new ArrayList<>();
@@ -348,7 +319,7 @@ public final class FillImporter {
         return zoom;
     }
 
-    /** 4x4 box filter of opaque pixels -> 128x128 image for zoomed-out display. */
+    // 4x4 box filter of opaque pixels -> 128x128 image for zoomed-out display
     private static int[] downsample(int[] src) {
         int L = FillStore.LOW, f = R / L;
         int[] out = new int[L * L];

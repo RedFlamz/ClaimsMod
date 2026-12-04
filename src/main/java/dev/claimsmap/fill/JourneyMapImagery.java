@@ -11,7 +11,7 @@ import net.minecraft.world.level.Level;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
-/** JourneyMap's own map imagery for the fill importer. JourneyMap only. */
+// JourneyMap imagery used to colour match fills
 public final class JourneyMapImagery implements FillImporter.Imagery {
     private static final int R = FillStore.REGION;
     private final IClientAPI api;
@@ -25,7 +25,6 @@ public final class JourneyMapImagery implements FillImporter.Imagery {
         return "JourneyMap";
     }
 
-    /** JourneyMap's current imagery (ARGB, 512x512, transparent where unexplored) for one region, or null. */
     @Override
     public int[] region(ResourceKey<Level> dim, int rx, int rz) {
         CompletableFuture<int[]> future = new CompletableFuture<>();

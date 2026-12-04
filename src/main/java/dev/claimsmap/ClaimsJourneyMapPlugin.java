@@ -18,7 +18,6 @@ import journeymap.api.v2.common.event.FullscreenEventRegistry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.Identifier;
 
-/** JourneyMap plugin entry point (registered via the "journeymap" entrypoint in fabric.mod.json). */
 @JourneyMapPlugin(apiVersion = IClientAPI.API_VERSION)
 public class ClaimsJourneyMapPlugin implements IClientPlugin {
     private static final Identifier CLAIMS_ICON =
@@ -35,8 +34,6 @@ public class ClaimsJourneyMapPlugin implements IClientPlugin {
         return ClaimsMapClient.MOD_ID;
     }
 
-    // ================================================================ hooks called via MapIntegrations
-    // (only when JourneyMap is installed; everything JourneyMap-specific stays behind these)
 
     static void tick() {
         pollViews();
@@ -65,7 +62,7 @@ public class ClaimsJourneyMapPlugin implements IClientPlugin {
     static void onSettingsChanged(boolean minimapChanged) {
         ClaimOverlayManager manager = ClaimOverlayManager.get();
         if (minimapChanged) {
-            manager.rebuildOverlays(); // which UIs an overlay is active in is fixed at creation
+            manager.rebuildOverlays();
         } else {
             manager.markDirty();
         }
@@ -73,7 +70,6 @@ public class ClaimsJourneyMapPlugin implements IClientPlugin {
         FillOverlayManager.get().markDirty();
     }
 
-    /** JourneyMap's imagery for the fill importer (colour matching), or null before the plugin is initialised. */
     static FillImporter.Imagery imagery() {
         return api == null ? null : new JourneyMapImagery(api);
     }
@@ -83,11 +79,6 @@ public class ClaimsJourneyMapPlugin implements IClientPlugin {
                 + FillAreas.count() + " filled areas";
     }
 
-    /**
-     * Called every client tick: read the current minimap/fullscreen view straight from JourneyMap.
-     * DISPLAY_UPDATE events alone aren't enough - when the map is opened without moving it, no event may
-     * arrive, which left claims hidden until the map was panned.
-     */
     private static void pollViews() {
         if (api == null) return;
         for (Context.UI ui : new Context.UI[]{Context.UI.Fullscreen, Context.UI.Minimap}) {
@@ -113,19 +104,17 @@ public class ClaimsJourneyMapPlugin implements IClientPlugin {
         fills.setApi(api);
         selection.setApi(api);
 
-        // Side toolbar toggle buttons on the fullscreen map.
+        // side toolbar toggle buttons on the fullscreen map
         FullscreenEventRegistry.ADDON_BUTTON_DISPLAY_EVENT.subscribe(ClaimsMapClient.MOD_ID, this::addFullscreenButtons);
 
-        // Right-click menu + two-point selection for map fill.
+        // right-click menu + two-point selection for map fill
         FullscreenEventRegistry.FULLSCREEN_POPUP_MENU_EVENT.subscribe(ClaimsMapClient.MOD_ID, selection::onPopupMenu);
         FullscreenEventRegistry.FULLSCREEN_MAP_CLICK_EVENT.subscribe(ClaimsMapClient.MOD_ID, selection::onClick);
         FullscreenEventRegistry.FULLSCREEN_MAP_MOVE_EVENT.subscribe(ClaimsMapClient.MOD_ID, selection::onMove);
         FullscreenEventRegistry.FULLSCREEN_RENDER_EVENT.subscribe(ClaimsMapClient.MOD_ID, selection::onRender);
 
-        // The visible map area is polled every tick (pollViews), so DISPLAY_UPDATE events aren't needed.
+        // the visible map area is polled every tick (pollViews) so DISPLAY_UPDATE events are not needed
 
-        // JourneyMap resets when joining/leaving worlds; start from a clean slate each time and work out
-        // which web map belongs to the new world.
         ClientEventRegistry.MAPPING_EVENT.subscribe(ClaimsMapClient.MOD_ID, event -> {
             MappingEvent.Stage stage = event.getStage();
             if (stage != MappingEvent.Stage.MAPPING_STARTED && stage != MappingEvent.Stage.MAPPING_STOPPED) return;
@@ -167,7 +156,7 @@ public class ClaimsJourneyMapPlugin implements IClientPlugin {
                 seen != null ? "Detected from the tab list" : "Click to choose which server this is");
     }
 
-    /** JourneyMap's id for the current world, or null. */
+    // JourneyMap id for the current world or null
     static String worldId() {
         try {
             return api == null ? null : api.getWorldId();

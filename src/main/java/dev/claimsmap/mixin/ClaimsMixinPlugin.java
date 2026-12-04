@@ -8,10 +8,6 @@ import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 import java.util.List;
 import java.util.Set;
 
-/**
- * Applies each Xaero mixin only when the mod it targets is installed, so Map Claims runs with JourneyMap alone,
- * either Xaero mod alone, or any combination.
- */
 public class ClaimsMixinPlugin implements IMixinConfigPlugin {
     private static boolean loaded(String id) {
         return FabricLoader.getInstance().isModLoaded(id);

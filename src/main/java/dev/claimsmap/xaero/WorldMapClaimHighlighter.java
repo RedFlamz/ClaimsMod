@@ -7,13 +7,9 @@ import xaero.map.highlight.AbstractHighlighter;
 
 import java.util.List;
 
-/**
- * Draws claims and map fill on Xaero's World Map. Registered into every new World Map session by
- * {@code WorldMapHighlighterRegistryMixin}. Only loaded when Xaero's World Map is installed.
- */
 public final class WorldMapClaimHighlighter extends AbstractHighlighter {
     public WorldMapClaimHighlighter() {
-        super(true); // also draw over unexplored parts of the map (claims there, and map fill)
+        super(true);
     }
 
     @Override
@@ -51,7 +47,6 @@ public final class WorldMapClaimHighlighter extends AbstractHighlighter {
 
     @Override
     public void addMinimapBlockHighlightTooltips(List<Component> list, ResourceKey<Level> dim, int x, int z, int width) {
-        // Only used if the minimap wraps World Map highlighters; we register our own minimap highlighter instead.
         Component c = XaeroClaimRenderer.tooltip(dim, x, z, true);
         if (c != null) list.add(c);
     }

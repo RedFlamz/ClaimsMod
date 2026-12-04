@@ -15,16 +15,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/**
- * Map fill pixels for Xaero, one 512x512 composite per region (all areas touching it, newer on top).
- * <p>
- * Decoding PNGs takes milliseconds, and Xaero asks for colours on the render thread, so images are never read
- * there: a missing region is queued for a background loader and the region's highlight hash is cleared once it
- * is ready, which makes Xaero redraw it. A small LRU keeps the most recently used regions in memory.
- * <p>
- * Pixels are ARGB; alpha 255 = "fill only where the map is unexplored", {@link #OVERRIDE_ALPHA} = override area
- * (drawn over explored terrain too), 0 = nothing.
- */
 final class XaeroFillPixels {
     static final int OVERRIDE_ALPHA = 254;
     private static final int R = FillStore.REGION;
@@ -56,7 +46,6 @@ final class XaeroFillPixels {
         }
     }
 
-    /** The composite for region (rx, rz), or null if it isn't loaded yet (loading is then started). */
     static int[] get(ResourceKey<Level> dim, int rx, int rz, List<FillStore.FillArea> areas) {
         Key key = new Key(dim, rx, rz, FillAreas.generation());
         synchronized (CACHE) {
@@ -85,7 +74,7 @@ final class XaeroFillPixels {
             synchronized (CACHE) {
                 CACHE.put(key, out);
             }
-            // Make Xaero re-ask for this region's colours now that the pixels are here.
+            // make Xaero ask for this region again now that the pixels are loaded
             Minecraft.getInstance().execute(() -> XaeroIntegration.refreshRegion(key.dim(), key.rx(), key.rz()));
         } catch (Throwable t) {
             ClaimsMapClient.LOGGER.warn("Couldn't load map fill for region {},{}: {}", key.rx(), key.rz(), t.toString());

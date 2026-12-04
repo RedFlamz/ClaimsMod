@@ -15,29 +15,13 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * Turns claims (minimap) and map fill (World Map) into what Xaero's highlighter API asks for: per-block colours
- * for one chunk, a hash per 512-block region (Xaero re-renders a region only when its hash changes) and hover
- * text. Claims on the World Map are drawn live by {@link XaeroClaimOverlay} instead.
- *
- * <h2>Performance</h2>
- * Xaero asks "does this region / chunk have highlights?" on the <b>render thread</b> for every 64x64 tile it
- * prepares, and creates textures for unexplored tiles whenever the answer is yes. So those answers must be cheap
- * and exact: per region, a 1024-bit mask of chunks that actually show something is built once per data/settings
- * change and cached. Outline-only shapes (the world border) only mark chunks along their edges - marking their
- * whole interior made Xaero build textures for the entire unexplored world.
- * <p>
- * Called from Xaero's threads; all shared state is immutable or in concurrent maps. Contains no Xaero types.
- */
 public final class XaeroClaimRenderer {
-    /** Xaero map regions are 512 blocks, the same as the claim index grid. */
+    // Xaero map regions are 512 blocks which matches the claim index grid
     private static final int REGION_SHIFT = ClaimIndex.CELL_SHIFT;
     private static final int R = 512;
-    /** Chunk plus a 1-block border, so edges can be found by looking at neighbours. */
     private static final int M = 18;
     private static final int MAX_CACHED_REGIONS = 16384;
 
-    /** Everything about one region that doesn't change until claims, fills or settings do. */
     private record RegionInfo(int stamp, long[] claimChunks, boolean hasClaims, int claimHash,
                               List<FillStore.FillArea> fills, long[] fillChunks) {
         boolean claimChunk(int i) {
@@ -58,19 +42,15 @@ public final class XaeroClaimRenderer {
     private XaeroClaimRenderer() {
     }
 
-    // ---------------------------------------------------------------- settings
-
     private static boolean claimsOn(boolean minimap) {
         ClaimsConfig cfg = ClaimsConfig.get();
         return cfg.showClaims && ClaimData.hasMap() && (!minimap || cfg.showOnMinimap);
     }
 
-    /** Map fill is only drawn on the World Map (the minimap only ever shows explored terrain around you). */
     private static boolean fillsOn(boolean minimap) {
         return !minimap && ClaimsConfig.get().showFills && ClaimData.hasMap();
     }
 
-    /** Changes whenever anything that affects drawing changes; cached region info with another stamp is stale. */
     private static int stamp(boolean minimap) {
         int s = System.identityHashCode(ClaimData.index());
         s = s * 31 + FillAreas.generation();
@@ -133,7 +113,6 @@ public final class XaeroClaimRenderer {
         return new RegionInfo(stamp, claimChunks, hasClaims, hasClaims ? hash : 0, fills, fillChunks);
     }
 
-    /** Mark the chunks of region (x0, z0) overlapped by the inclusive block box. */
     private static void markBox(long[] bits, int x0, int z0, int minX, int minZ, int maxX, int maxZ) {
         int cx1 = Math.max(minX - x0, 0) >> 4, cx2 = Math.min(maxX - x0, R - 1) >> 4;
         int cz1 = Math.max(minZ - z0, 0) >> 4, cz2 = Math.min(maxZ - z0, R - 1) >> 4;
@@ -146,11 +125,9 @@ public final class XaeroClaimRenderer {
         }
     }
 
-    /** Mark the chunks the ring's edges pass through (plus 1 block either side, where its border pixels are). */
     private static void markOutline(long[] bits, int x0, int z0, List<int[]> ring) {
         for (int i = 0, j = ring.size() - 1; i < ring.size(); j = i++) {
             int[] a = ring.get(j), b = ring.get(i);
-            // Clip the segment to the region (with a margin) so huge borders cost only what's inside.
             double t0 = 0, t1 = 1, dx = b[0] - a[0], dz = b[1] - a[1];
             double[] p = {-dx, dx, -dz, dz};
             double[] q = {a[0] - (x0 - 2), (x0 + R + 2) - a[0], a[1] - (z0 - 2), (z0 + R + 2) - a[1]};
@@ -176,7 +153,6 @@ public final class XaeroClaimRenderer {
         }
     }
 
-    /** Shapes whose box overlaps region (rx, rz). */
     private static List<ClaimShape> regionShapes(ResourceKey<Level> dim, int rx, int rz) {
         ClaimIndex index = ClaimData.index();
         int x0 = rx << REGION_SHIFT, z0 = rz << REGION_SHIFT;
@@ -186,34 +162,22 @@ public final class XaeroClaimRenderer {
         return out;
     }
 
-    // ---------------------------------------------------------------- region level (render thread)
-
-    /**
-     * Minimap: claims. World Map: map fill only - claims are drawn live by {@link XaeroClaimOverlay}, and only
-     * reported here during hover-tooltip lookups so Xaero can show the owner.
-     */
     public static boolean regionHasHighlights(ResourceKey<Level> dim, int rx, int rz, boolean minimap) {
         RegionInfo info = region(dim, rx, rz, minimap);
         if (minimap) return info.hasClaims();
         return !info.fills().isEmpty() || (info.hasClaims() && XaeroHighlightContext.get().tooltipQuery);
     }
 
-    /**
-     * Xaero caches this per region and, when it changes, queues the whole region for a slow reload. On the World
-     * Map it therefore only covers map fill (rarely changes); claim changes never touch it.
-     */
     public static int regionHash(ResourceKey<Level> dim, int rx, int rz, boolean minimap) {
         RegionInfo info = region(dim, rx, rz, minimap);
         int h = minimap ? info.claimHash() : 1;
         if (!info.fills().isEmpty()) {
             for (FillStore.FillArea a : info.fills()) h = h * 31 + a.id;
-            // Fill pixels are loaded in the background: redraw once they're there.
+            // fill pixels load in the background so redraw once they are there
             h = h * 31 + (XaeroFillPixels.isLoaded(dim, rx, rz) ? 7 : 3);
         }
         return h;
     }
-
-    // ---------------------------------------------------------------- chunk level
 
     public static boolean chunkHasHighlights(ResourceKey<Level> dim, int cx, int cz, boolean minimap) {
         RegionInfo info = region(dim, cx >> 5, cz >> 5, minimap);
@@ -222,24 +186,14 @@ public final class XaeroClaimRenderer {
         return info.fillChunk(i) || (info.claimChunk(i) && XaeroHighlightContext.get().tooltipQuery);
     }
 
-    /**
-     * Fills {@code out} (256 entries, index {@code z << 4 | x}) with Xaero highlight colours for chunk (cx, cz).
-     * World Map: map fill (opaque, only on unexplored chunks unless the area was imported in override mode).
-     * Minimap: the claim interior in its fill colour and the outermost ring of blocks in the stroke colour.
-     *
-     * @param discovered whether Xaero has explored this chunk (fills are only drawn on unexplored ones)
-     * @return false if nothing in this chunk is drawn ({@code out} is then left unspecified)
-     */
     public static boolean chunkColors(ResourceKey<Level> dim, int cx, int cz, boolean minimap, boolean discovered,
                                       int[] out) {
         RegionInfo info = region(dim, cx >> 5, cz >> 5, minimap);
         int ci = (cz & 31) << 5 | (cx & 31);
-        // Minimap: claims only (no fill). World Map: fill only (claims are a live overlay there).
         boolean claims = minimap && info.claimChunk(ci), fill = !minimap && info.fillChunk(ci);
         if (!claims && !fill) return false;
         int x0 = cx << 4, z0 = cz << 4;
 
-        // Accumulated straight (non-premultiplied) colour + alpha per block, as 0..255 ints and a 0..1 alpha.
         int[] rgb = new int[256];
         float[] a = new float[256];
         boolean any = false;
@@ -264,7 +218,7 @@ public final class XaeroClaimRenderer {
 
         if (claims) {
             List<ClaimShape> shapes = chunkShapes(dim, x0, z0);
-            // Big claims first so sub-claims (drawn on top) stay visible.
+            // big claims first so sub-claims (drawn on top) stay visible
             if (shapes.size() > 1) shapes.sort(Comparator.comparingLong(XaeroClaimRenderer::area).reversed());
             boolean[] inside = new boolean[M * M];
             for (ClaimShape s : shapes) {
@@ -295,16 +249,13 @@ public final class XaeroClaimRenderer {
         if (!any) return false;
         for (int i = 0; i < 256; i++) {
             int c = rgb[i];
-            // Xaero's highlight format: blue, green, red, alpha from the high byte down.
+            // Xaero highlight format: blue, green, red, alpha from the high byte down
             out[i] = a[i] <= 0 ? 0 : (c & 255) << 24 | ((c >> 8) & 255) << 16 | ((c >> 16) & 255) << 8
                     | Math.round(a[i] * 255) & 255;
         }
         return true;
     }
 
-    // ---------------------------------------------------------------- hover text (render thread)
-
-    /** Titles of the claims at block (x, z), smallest (innermost) first, or null. */
     public static Component tooltip(ResourceKey<Level> dim, int x, int z, boolean minimap) {
         if (!claimsOn(minimap)) return null;
         List<ClaimShape> hits = new ArrayList<>();
@@ -323,9 +274,6 @@ public final class XaeroClaimRenderer {
         return Component.literal(sb.toString());
     }
 
-    // ---------------------------------------------------------------- geometry
-
-    /** Shapes whose bounding box overlaps the chunk at block (x0, z0) plus a 1-block border. */
     private static List<ClaimShape> chunkShapes(ResourceKey<Level> dim, int x0, int z0) {
         ClaimIndex index = ClaimData.index();
         List<ClaimShape> out = new ArrayList<>();
@@ -346,11 +294,6 @@ public final class XaeroClaimRenderer {
         return (long) (s.maxX() - s.minX()) * (s.maxZ() - s.minZ());
     }
 
-    /**
-     * Which blocks of the M x M area starting at (ox, oz) the shape covers (block centres).
-     *
-     * @return false if it covers none of them
-     */
     private static boolean mask(ClaimShape s, int ox, int oz, boolean[] inside) {
         boolean any = false;
         if (isRectangle(s)) {
@@ -384,7 +327,6 @@ public final class XaeroClaimRenderer {
         return true;
     }
 
-    /** Even-odd point-in-polygon test (outline minus holes). */
     static boolean contains(ClaimShape s, double x, double z) {
         if (x < s.minX() || x > s.maxX() || z < s.minZ() || z > s.maxZ()) return false;
         if (!inRing(s.outline(), x, z)) return false;

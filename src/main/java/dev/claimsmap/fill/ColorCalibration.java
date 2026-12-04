@@ -12,36 +12,16 @@ import java.nio.file.Path;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 
-/**
- * Learns how squaremap's colours map to JourneyMap's colours from pixels where both maps have data, and
- * converts squaremap pixels so imported imagery blends in with JourneyMap's own rendering.
- * <p>
- * Colours are handled in a luma/chroma space (Y, Cb = B - Y, Cr = R - Y). Squaremap colours are grouped into
- * "materials" on a coarse Y x Cb x Cr grid (water, foliage, sand, stone ... end up in different cells). For
- * every material:
- * <ul>
- *   <li><b>brightness</b> is converted by quantile mapping: the squaremap brightness distribution of that
- *       material is mapped onto JourneyMap's distribution for the same pixels. This matches both brightness
- *       and contrast per material, without the flattening a least-squares fit causes (the two renderers shade
- *       terrain differently pixel by pixel, so per-pixel correlation is low);</li>
- *   <li><b>colour</b> is shifted so the material's mean chroma matches, with saturation matched globally.</li>
- * </ul>
- * Materials are blended trilinearly so there are no hard edges between them, and sparsely observed materials
- * fall back to the global mapping.
- */
 public final class ColorCalibration {
-    // Material grid: texture x brightness x Cb x Cr. Texture (local brightness variation) separates e.g. bumpy
-    // tree canopy from flat grass, which squaremap draws in similar colours but JourneyMap does not.
     private static final int NT = 3, NY = 4, NC = 8;
-    private static final double TEX_CELL = 10; // texture units (luma std over 3x3) per grid cell
+    private static final double TEX_CELL = 10;
     private static final int CLUSTERS = NT * NY * NC * NC;
     private static final int G = CLUSTERS; // index of the global "cluster"
     private static final int H = 256; // histogram buckets
-    private static final double CONF_K = 1500; // samples for 50% trust in a material's own mapping
+    private static final double CONF_K = 1500;
     private static final int MAGIC = 0x434d4334; // "CMC4"
     private static final double MIN_SLOPE = 0.35, MAX_SLOPE = 2.2;
 
-    // Statistics (doubles so local + weighted global stats can be merged).
     private final double[] histS = new double[(CLUSTERS + 1) * H];
     private final double[] histJ = new double[(CLUSTERS + 1) * H];
     private final double[] n = new double[CLUSTERS + 1];
@@ -49,9 +29,8 @@ public final class ColorCalibration {
     private final double[] chroma = new double[(CLUSTERS + 1) * 4];
     private final double[] chromaSq = new double[4];
 
-    // Fitted model.
-    private float[] lutY; // [(CLUSTERS+1) * 256] output brightness for input brightness
-    private float[] meanCh; // [(CLUSTERS+1) * 4] shrunk means: CbS, CrS, CbJ, CrJ
+    private float[] lutY;
+    private float[] meanCh;
     private double gainCb = 1, gainCr = 1;
     private boolean fitted;
 
@@ -59,13 +38,6 @@ public final class ColorCalibration {
         return (long) n[G];
     }
 
-    // ---------------------------------------------------------------- training
-
-    /**
-     * Add one pair of pixels (ARGB) where both maps have real data.
-     *
-     * @param tex local texture of the squaremap pixel, from {@link #texture}
-     */
     public void add(int sq, float tex, int jm) {
         int sr = (sq >> 16) & 255, sg = (sq >> 8) & 255, sb = sq & 255;
         int jr = (jm >> 16) & 255, jg = (jm >> 8) & 255, jb = jm & 255;
@@ -89,7 +61,6 @@ public final class ColorCalibration {
         fitted = false;
     }
 
-    /** Add another calibration's statistics, scaled by {@code weight}. */
     public void merge(ColorCalibration o, double weight) {
         if (weight <= 0) return;
         for (int i = 0; i < histS.length; i++) {
@@ -108,15 +79,12 @@ public final class ColorCalibration {
         return c;
     }
 
-    // ---------------------------------------------------------------- fitting
-
     public void fit() {
         lutY = new float[(CLUSTERS + 1) * H];
         meanCh = new float[(CLUSTERS + 1) * 4];
         fitted = true;
 
         boolean haveGlobal = n[G] >= 500;
-        // Global mapping (identity without data).
         float[] global = haveGlobal ? quantileLut(G) : identityLut();
         System.arraycopy(global, 0, lutY, G * H, H);
         for (int k = 0; k < 4; k++) meanCh[G * 4 + k] = haveGlobal ? (float) (chroma[G * 4 + k] / n[G]) : 0f;
@@ -152,7 +120,6 @@ public final class ColorCalibration {
         return Math.sqrt(Math.max(1, vj) / Math.max(1, vs));
     }
 
-    /** Brightness quantile mapping for one cluster: out(y) = CDF_J^-1(CDF_S(y)), lightly smoothed. */
     private float[] quantileLut(int c) {
         double[] hs = smooth(histS, c * H), hj = smooth(histJ, c * H);
         double ts = 0, tj = 0;
@@ -173,8 +140,6 @@ public final class ColorCalibration {
             double t = hi > lo ? (q - lo) / (hi - lo) : 0.5;
             lut[y] = (float) (j + clamp(t, 0, 1));
         }
-        // Limit the slope (contrast gain) so a narrow squaremap brightness range isn't stretched into grain,
-        // re-integrating around the material's median brightness so its overall tone is kept.
         int median = 0;
         double acc = 0;
         for (int y = 0; y < H; y++) {
@@ -213,9 +178,6 @@ public final class ColorCalibration {
         return l;
     }
 
-    // ---------------------------------------------------------------- applying
-
-    /** Convert a squaremap ARGB pixel (with its local texture) to JourneyMap-like colours (alpha preserved). */
     public int apply(int argb, float tex) {
         if (!fitted) fit();
         int r = (argb >> 16) & 255, g = (argb >> 8) & 255, b = argb & 255;
@@ -266,8 +228,6 @@ public final class ColorCalibration {
         return lutY[c * H + i] * (1 - t) + lutY[c * H + i + 1] * t;
     }
 
-    // ---------------------------------------------------------------- helpers
-
     private static int nearestCluster(double tex, double y, double cb, double cr) {
         int it = clampIdx((int) (tex / TEX_CELL), NT);
         int iy = clampIdx((int) (y / 256.0 * NY), NY);
@@ -276,10 +236,6 @@ public final class ColorCalibration {
         return ((it * NY + iy) * NC + ib) * NC + ir;
     }
 
-    /**
-     * Local texture of a squaremap image: standard deviation of brightness over each pixel's 3x3 neighbourhood
-     * (pixels without data are ignored). Flat terrain (grass, water) ~0-5, tree canopy and rough terrain higher.
-     */
     public static float[] texture(int[] px, int size) {
         float[] lum = new float[px.length];
         boolean[] ok = new boolean[px.length];
@@ -329,8 +285,6 @@ public final class ColorCalibration {
     private static int clampByte(double d) {
         return (int) Math.max(0, Math.min(255, Math.round(d)));
     }
-
-    // ---------------------------------------------------------------- persistence
 
     public static ColorCalibration load(String dimension) {
         ColorCalibration cal = new ColorCalibration();

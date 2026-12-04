@@ -7,21 +7,15 @@ import net.minecraft.world.level.Level;
 import xaero.map.world.MapDimension;
 import xaero.map.world.MapWorld;
 
-/** Calls into Xaero's World Map. Only loaded when it is installed. */
 final class XaeroWorldMapHooks {
     private XaeroWorldMapHooks() {
     }
 
-    /**
-     * Drop the World Map's cached highlight hashes: regions whose claims changed get a new hash and are redrawn.
-     * This also tells the minimap (when both are installed) to refresh its highlights.
-     */
     static void refresh() {
         MapWorld world = world();
         if (world != null) world.clearAllCachedHighlightHashes();
     }
 
-    /** Redraw the highlights of one region. */
     static void refreshRegion(ResourceKey<Level> dim, int rx, int rz) {
         MapWorld world = world();
         if (world == null) return;

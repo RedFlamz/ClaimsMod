@@ -37,19 +37,6 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.zip.GZIPInputStream;
 
-/**
- * Downloads squaremap marker data for the active map on a background thread.
- * <p>
- * Network use is kept minimal:
- * <ul>
- *   <li>only the map assigned to the current world is fetched, and nothing while not in a world;</li>
- *   <li>responses are cached on disk with their ETag and re-requested with {@code If-None-Match}, so an
- *       unchanged markers.json (~5 MB) costs a tiny "304 Not Modified" instead of a full download;</li>
- *   <li>on joining a world the disk cache is used straight away, so claims appear before any download;</li>
- *   <li>when nothing changed, nothing is re-parsed, re-indexed or redrawn.</li>
- * </ul>
- * Parsing and building the spatial index happen on this thread; the client thread only swaps the result in.
- */
 public final class ClaimFetcher {
     private static final HttpClient HTTP = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(20))
@@ -66,13 +53,10 @@ public final class ClaimFetcher {
     private static volatile boolean fetching;
     private static volatile boolean forceNext;
 
-    // ---- fetcher-thread-only state
     private record WorldData(List<ClaimShape> shapes) {
     }
 
-    /** map url -> squaremap world name -> parsed data (kept so switching servers back and forth is instant). */
     private static final Map<String, Map<String, WorldData>> CACHE = new HashMap<>();
-    /** The map url whose data the overlay manager currently has. */
     private static String publishedUrl;
 
     private ClaimFetcher() {
@@ -83,24 +67,17 @@ public final class ClaimFetcher {
         reschedule(true);
     }
 
-    /**
-     * (Re)start the periodic refresh using the current config interval.
-     *
-     * @param fetchNow fetch immediately; otherwise the first fetch happens after one interval
-     */
     public static synchronized void reschedule(boolean fetchNow) {
         if (schedule != null) schedule.cancel(false);
         int minutes = ClaimsConfig.get().refreshMinutes;
         schedule = EXECUTOR.scheduleWithFixedDelay(ClaimFetcher::fetchSafely, fetchNow ? 0 : minutes, minutes, TimeUnit.MINUTES);
     }
 
-    /** Force an immediate full re-download (ignoring caches) and restart the refresh timer from now. */
     public static void forceReload() {
         forceNext = true;
         reschedule(true);
     }
 
-    /** Re-parse from the cached files (style settings changed); downloads only if the server has new data. */
     public static void reparse() {
         EXECUTOR.execute(() -> {
             CACHE.clear();
@@ -109,7 +86,6 @@ public final class ClaimFetcher {
         reschedule(true);
     }
 
-    /** The world's map changed: publish that map's data (from cache if possible) right away. */
     public static void onMapChanged() {
         EXECUTOR.execute(() -> publishedUrl = null);
         reschedule(true);
@@ -121,7 +97,7 @@ public final class ClaimFetcher {
 
     private static void fetchSafely() {
         String url = ActiveMap.url();
-        if (url == null) return; // not in a world with a map: no network use at all
+        if (url == null) return;
         boolean force = forceNext;
         forceNext = false;
         fetching = true;
@@ -185,8 +161,6 @@ public final class ClaimFetcher {
         }
     }
 
-    // ---------------------------------------------------------------- cached downloads
-
     private static Path cacheDir(String url) {
         return FillStore.rootFor(url).resolve("markers");
     }
@@ -202,7 +176,6 @@ public final class ClaimFetcher {
         return worlds;
     }
 
-    /** Offline fallback: worlds we have cached marker files for. */
     private static List<String> cachedWorldNames(String url) {
         List<String> names = new ArrayList<>();
         try (var s = Files.list(cacheDir(url))) {
@@ -218,16 +191,16 @@ public final class ClaimFetcher {
         Path file = cacheDir(url).resolve(FillStore.safeName(name) + ".markers.json");
         byte[] body;
         try {
-            // Without parsed data in memory we still send the ETag: on 304 the disk copy is parsed instead.
+            // without parsed data in memory we still send the ETag: on 304 the disk copy is parsed instead
             body = conditionalGet(url + "/tiles/" + name + "/markers.json", file, force, downloaded);
         } catch (HttpStatusException e) {
             if (e.status == 404) return mem != null && mem.shapes().isEmpty() ? mem : new WorldData(List.of());
             if (mem != null) throw e;
-            body = readIfExists(file); // server error: fall back to the last copy we have
+            body = readIfExists(file);
             if (body == null) throw e;
         } catch (IOException e) {
-            if (mem != null) throw e; // keep showing what we have; caller reports the error
-            body = readIfExists(file); // offline: use the disk copy so claims still show
+            if (mem != null) throw e;
+            body = readIfExists(file);
             if (body == null) throw e;
         }
         if (body == null) { // 304 Not Modified
@@ -245,11 +218,6 @@ public final class ClaimFetcher {
         }
     }
 
-    /**
-     * GET with {@code If-None-Match} using the ETag stored next to {@code cacheFile}.
-     *
-     * @return the new body (also written to the cache), or null if the server says it is unchanged (304)
-     */
     private static byte[] conditionalGet(String url, Path cacheFile, boolean force, long[] downloaded)
             throws IOException, InterruptedException {
         Path etagFile = cacheFile.resolveSibling(cacheFile.getFileName() + ".etag");
@@ -302,9 +270,6 @@ public final class ClaimFetcher {
         return out;
     }
 
-    // ---------------------------------------------------------------- plain HTTP (used by map fill)
-
-    /** Thrown for non-200 responses so callers can tell "not found" apart from network errors. */
     public static final class HttpStatusException extends IOException {
         public final int status;
 
@@ -314,7 +279,6 @@ public final class ClaimFetcher {
         }
     }
 
-    /** GET a URL and return the (decompressed) body. Throws {@link HttpStatusException} for non-200 responses. */
     public static byte[] httpGet(String url) throws IOException, InterruptedException {
         HttpRequest req = HttpRequest.newBuilder(URI.create(url))
                 .timeout(Duration.ofSeconds(60))
@@ -331,15 +295,12 @@ public final class ClaimFetcher {
         }
     }
 
-    /** squaremap names worlds like "minecraft_overworld" (the dimension key with ':' replaced by '_'). */
     static ResourceKey<Level> worldToDimension(String world) {
         int i = world.indexOf('_');
         String id = i > 0 ? world.substring(0, i) + ":" + world.substring(i + 1) : "minecraft:" + world;
         Identifier loc = Identifier.tryParse(id);
         return loc == null ? null : ResourceKey.create(Registries.DIMENSION, loc);
     }
-
-    // ---------------------------------------------------------------- marker parsing
 
     private static void parseMarker(ResourceKey<Level> dim, String layer, JsonObject m, List<ClaimShape> out, Set<String> seen) {
         String type = str(m, "type", "");
@@ -363,7 +324,6 @@ public final class ClaimFetcher {
                 int[] b = point(pts.get(1));
                 int x1 = Math.min(a[0], b[0]), x2 = Math.max(a[0], b[0]);
                 int z1 = Math.min(a[1], b[1]), z2 = Math.max(a[1], b[1]);
-                // Counter-clockwise on screen (z grows downward).
                 List<int[]> ring = List.of(new int[]{x1, z1}, new int[]{x1, z2}, new int[]{x2, z2}, new int[]{x2, z1});
                 add(out, seen, dim, layer, ring, List.of(), stroke, strokeOpacity, weight, fill, fillOpacity, title);
             }
@@ -381,9 +341,6 @@ public final class ClaimFetcher {
             }
             case "polyline", "multipolyline" -> {
                 if (!cfg.showWorldBorder) return;
-                // Map mods have no line primitive: draw closed lines as unfilled polygons. No title: JourneyMap
-                // hit-tests the whole polygon area, so a titled world border would show "World Border" everywhere
-                // inside it and prepend it to every claim's tooltip.
                 for (List<int[]> line : rings(m.get("points"))) {
                     if (line.size() >= 3) {
                         add(out, seen, dim, layer, line, List.of(), stroke, strokeOpacity, Math.max(weight, 2f), stroke, 0f, "");
@@ -432,7 +389,6 @@ public final class ClaimFetcher {
                 stroke, clamp01(strokeOpacity), weight, fill, clamp01(fillOpacity), title, layer));
     }
 
-    /** Accepts a single ring ([{x,z},...]) or a list of rings ([[{x,z},...],...]). */
     private static List<List<int[]>> rings(JsonElement el) {
         List<List<int[]>> rings = new ArrayList<>();
         if (el == null || !el.isJsonArray()) return rings;

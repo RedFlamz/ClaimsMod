@@ -4,7 +4,6 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 
-/** Client-side chat messages (safe to call from any thread). */
 public final class Msg {
     private Msg() {
     }

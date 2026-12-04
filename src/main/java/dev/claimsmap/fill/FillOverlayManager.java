@@ -30,13 +30,6 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/**
- * Shows filled areas (from {@link FillAreas}) on JourneyMap as textured polygons. JourneyMap only. Client thread only (except the PNG loader).
- * <p>
- * Images are loaded lazily for regions near what's on screen, uploaded as textures a few per tick, and
- * released again when they leave the view. Zoomed out, 128x128 versions are used; at most
- * {@link #MAX_FULL_RES} full-resolution textures are kept.
- */
 public final class FillOverlayManager {
     private static final FillOverlayManager INSTANCE = new FillOverlayManager();
     private static final int R = FillStore.REGION;
@@ -83,9 +76,6 @@ public final class FillOverlayManager {
         this.api = api;
     }
 
-
-    // ================================================================ inputs
-
     public void onDisplayUpdate(UIState state) {
         if (state == null || state.ui == null || state.ui == Context.UI.Webmap) return;
         if (!state.active || state.dimension == null || state.blockBounds == null) {
@@ -100,7 +90,6 @@ public final class FillOverlayManager {
         if (old == null || !sameRegions(old, v)) dirty = true;
     }
 
-    /** Only recompute when the set of regions in view or the detail level changes. */
     private static boolean sameRegions(View a, View b) {
         return a.dim().equals(b.dim())
                 && (a.ppb() < LOW_RES_BELOW_PPB) == (b.ppb() < LOW_RES_BELOW_PPB)
@@ -119,19 +108,16 @@ public final class FillOverlayManager {
         dirty = true;
     }
 
-    /** Another web map became active: area ids are per map, so drop every loaded tile. */
     public void onMapChanged() {
         unloadAll();
     }
 
-    /** The filled areas changed (added, deleted, other map): drop tiles of areas that are gone and recompute. */
     public void onAreasChanged() {
         java.util.Set<String> ids = new HashSet<>();
         for (FillStore.FillArea a : FillAreas.all()) ids.add(a.id + ":");
         unloadWhere(k -> !ids.contains(k.substring(0, k.indexOf(':') + 1)));
         dirty = true;
     }
-    // ================================================================ per tick
 
     public void tick() {
         if (!pendingRelease.isEmpty()) {
@@ -179,7 +165,6 @@ public final class FillOverlayManager {
                     }
                 }
             }
-            // Limit full-resolution textures; the rest fall back to the low-res version.
             double fx = cx, fz = cz;
             full.sort(Comparator.comparingDouble(t -> sq(t.rx() * R + R / 2.0 - fx) + sq(t.rz() * R + R / 2.0 - fz)));
             for (int i = 0; i < full.size(); i++) {
@@ -213,9 +198,6 @@ public final class FillOverlayManager {
         for (int y = 0; y < size; y++) for (int x = 0; x < size; x++) img.setPixel(x, y, px[y * size + x]);
         Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(() -> "claimsmap fill " + id, img));
 
-        // Drawn as a textured polygon (not an ImageOverlay): JourneyMap renders polygons in their own layer
-        // underneath images, so this is the only way to keep claims drawn on top of the fill.
-        // Texture mapping: u = (blockX - texturePositionX) / (textureWidth * textureScaleX).
         int x0 = t.rx() * R, z0 = t.rz() * R;
         double scale = (double) R / size;
         ShapeProperties props = new ShapeProperties()
@@ -230,7 +212,7 @@ public final class FillOverlayManager {
         overlay.setOverlayGroupName("Map fill");
         overlay.setActiveUIs(Context.UI.Fullscreen, Context.UI.Minimap);
         overlay.setActiveMapTypes(Context.MapType.Day);
-        overlay.setDisplayOrder(-100000 + t.area().id); // under claims; newer fills on top of older ones
+        overlay.setDisplayOrder(-100000 + t.area().id);
         try {
             api.show(overlay);
             loaded.put(t.key(), new Loaded(overlay, id));
@@ -246,7 +228,7 @@ public final class FillOverlayManager {
             Map.Entry<String, Loaded> e = it.next();
             if (!pred.test(e.getKey())) continue;
             if (api != null) api.remove(e.getValue().overlay());
-            pendingRelease.add(e.getValue().texture()); // released next tick, after JourneyMap stops drawing it
+            pendingRelease.add(e.getValue().texture());
             it.remove();
         }
     }

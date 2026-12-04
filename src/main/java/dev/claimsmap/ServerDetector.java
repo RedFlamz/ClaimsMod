@@ -14,19 +14,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/**
- * Works out which server the player is on from what the server shows on screen. Sources, in order:
- * <ol>
- *   <li>the tab list (player list) header and footer - Blossomcraft shows the server name there;</li>
- *   <li>the player's own tab list name (e.g. "[Lotus] Steve");</li>
- *   <li>the sidebar scoreboard title.</li>
- * </ol>
- * Other players' tab entries are deliberately ignored: on a proxy network they can be tagged with other servers.
- * Text is normalised (colour codes removed, small caps / fullwidth / accented letters folded to a-z) and matched
- * as whole words against the configured map names.
- */
 final class ServerDetector {
-    // Unicode "small caps" letters commonly used by servers, in a..z order ('x' has none: plain x).
+    // unicode small caps letters used by some servers in a..z order (x has none so it stays plain x)
     private static final String SMALL_CAPS = "ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘǫʀꜱᴛᴜᴠᴡxʏᴢ";
     private static final String[] HINTS = {"server", "world", "connected", "you are on", "playing on", "realm"};
 
@@ -36,7 +25,6 @@ final class ServerDetector {
     private ServerDetector() {
     }
 
-    /** The map named by the server's UI, or null if none (or ambiguous). */
     static ClaimsConfig.MapProfile detect() {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null) return null;
@@ -59,7 +47,6 @@ final class ServerDetector {
         return null;
     }
 
-    /** Plain text of the tab list header + footer ("" if none). Cheap; also used to notice changes. */
     static String tabHeaderFooter() {
         PlayerTabOverlay tab = Minecraft.getInstance().gui.getTabList();
         resolveFields();
@@ -75,7 +62,6 @@ final class ServerDetector {
         return b.toString();
     }
 
-    /** Minecraft 26.1 is not obfuscated, so the private fields can be found by name (with a type-based fallback). */
     private static void resolveFields() {
         if (fieldsResolved) return;
         fieldsResolved = true;
@@ -96,7 +82,6 @@ final class ServerDetector {
         if (headerField == null) ClaimsMapClient.LOGGER.warn("Could not find the tab list header; server detection limited");
     }
 
-    /** Whole-word match against the map names. Several names (e.g. a server list) -> pick the one next to a hint. */
     static ClaimsConfig.MapProfile match(String text) {
         if (text.isEmpty()) return null;
         List<ClaimsConfig.MapProfile> hits = new ArrayList<>();
@@ -110,8 +95,6 @@ final class ServerDetector {
         }
         if (hits.size() == 1) return hits.get(0);
         if (hits.isEmpty()) return null;
-        // Several names (e.g. a list of all servers): take the one that directly follows a hint such as
-        // "Server:" or "You are on" (within 25 characters after it).
         ClaimsConfig.MapProfile best = null;
         int bestDist = Integer.MAX_VALUE;
         for (String hint : HINTS) {
@@ -130,7 +113,6 @@ final class ServerDetector {
         return best;
     }
 
-    /** Index of {@code word} in {@code text} not surrounded by other letters, or -1. */
     private static int wordIndex(String text, String word) {
         if (word.isEmpty()) return -1;
         for (int i = text.indexOf(word); i >= 0; i = text.indexOf(word, i + 1)) {
@@ -142,7 +124,6 @@ final class ServerDetector {
         return -1;
     }
 
-    /** Lower-case ASCII-ish form: strips legacy § codes, folds small caps / fullwidth / accented letters. */
     static String normalize(String s) {
         if (s == null) return "";
         StringBuilder b = new StringBuilder(s.length());
