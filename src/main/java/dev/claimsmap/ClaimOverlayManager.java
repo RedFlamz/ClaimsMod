@@ -29,8 +29,11 @@ import java.util.Map;
  *   <li><b>Loaded windows with hysteresis:</b> each view (minimap / fullscreen) loads a region larger than what is
  *       visible. Panning inside that region does no work at all; only leaving it (or a significant zoom change)
  *       triggers a recompute.</li>
- *   <li><b>Level of detail:</b> claims smaller than ~1.5 screen pixels are skipped, and at most
- *       {@link ClaimsConfig#maxOverlays} overlays exist at once (largest claims win).</li>
+ *   <li><b>Level of detail that follows the zoom</b> (per view - minimap and fullscreen zoom independently):
+ *       zoomed in, outlines get thicker (up to 3 px); zoomed out, small claims lose their outline and the
+ *       tiniest are skipped, so the map stays readable and cheap. At most {@link ClaimsConfig#maxOverlays}
+ *       overlays exist at once (largest claims win). JourneyMap only - Xaero's maps draw claims in block units,
+ *       which scale with zoom by themselves.</li>
  *   <li><b>Time-sliced updates:</b> overlay additions/removals are queued and applied a few milliseconds per tick,
  *       closest-to-view first, so a large change never causes a frame spike.</li>
  *   <li><b>Object reuse:</b> overlays and shape styles are cached and reused; unchanged claims survive data
@@ -40,8 +43,12 @@ import java.util.Map;
 public final class ClaimOverlayManager {
     private static final ClaimOverlayManager INSTANCE = new ClaimOverlayManager();
 
-    private static final int CELL_SHIFT = ClaimIndex.CELL_SHIFT; // 512-block grid cells
+
     private static final double MIN_PIXELS = 1.5;
+    /** Zoomed far out (below this many pixels per block) claims smaller than {@link #MIN_PIXELS_FAR} are skipped. */
+    private static final double FAR_PPB = 0.25;
+    private static final double MIN_PIXELS_FAR = 3;
+    private static final char SEP = '\u0001';
     /** Per-tick time budget for registering/removing overlays with JourneyMap. */
     private static final long TICK_BUDGET_NANOS = 4_000_000L;
 
@@ -55,16 +62,54 @@ public final class ClaimOverlayManager {
     private final Map<String, PolygonOverlay> shown = new HashMap<>();
     private final Map<String, PolygonOverlay> overlayCache = new HashMap<>();
     private final Map<String, ShapeProperties> styleCache = new HashMap<>();
-    private final ArrayDeque<ClaimShape> pendingAdds = new ArrayDeque<>();
+    private final ArrayDeque<Want> pendingAdds = new ArrayDeque<>();
     private final ArrayDeque<String> pendingRemovals = new ArrayDeque<>();
     private boolean dirty;
 
-    /** The region loaded for one map view. */
+    /** The region loaded for one map view, with the zoom (pixels per block) it was loaded at. */
     private record Window(ResourceKey<Level> dim, int minX, int minZ, int maxX, int maxZ,
-                          double minBlocks, double centerX, double centerZ) {
+                          double minBlocks, double centerX, double centerZ, double ppb) {
         boolean contains(double x1, double z1, double x2, double z2) {
             return x1 >= minX && z1 >= minZ && x2 <= maxX && z2 <= maxZ;
         }
+    }
+
+    /** One overlay to show: a claim, drawn with an outline of {@code strokeWidth} px (0 = none), in one view. */
+    private record Want(ClaimShape shape, float strokeWidth, Context.UI ui) {
+        String key() {
+            return shape.key() + SEP + strokeWidth + SEP + ui.name();
+        }
+    }
+
+    private static String shapeKeyOf(String overlayKey) {
+        int a = overlayKey.lastIndexOf(SEP);
+        int b = a > 0 ? overlayKey.lastIndexOf(SEP, a - 1) : -1;
+        return b >= 0 ? overlayKey.substring(0, b) : overlayKey;
+    }
+
+    // ================================================================ level of detail
+
+    /** Zoom step of a view; a window is reloaded when its view crosses into another step. */
+    private static int lodStep(double ppb) {
+        if (ppb >= 6) return 4;
+        if (ppb >= 3) return 3;
+        if (ppb >= 1) return 2;
+        if (ppb >= FAR_PPB) return 1;
+        return 0;
+    }
+
+    /** Outline width in pixels for claim {@code s} at {@code ppb} pixels per block (0 = fill only). */
+    private static float strokeFor(ClaimShape s, double ppb) {
+        if (s.strokeOpacity() <= 0) return 0;
+        float base = Math.max(1f, s.strokeWidth());
+        double screen = Math.max(s.maxX() - s.minX(), s.maxZ() - s.minZ()) * ppb;
+        return switch (lodStep(ppb)) {
+            case 4 -> base * 3;
+            case 3 -> base * 2;
+            case 2 -> base;
+            case 1 -> screen >= 8 ? base : 0;
+            default -> screen >= 16 ? base : 0;
+        };
     }
 
     public static ClaimOverlayManager get() {
@@ -80,7 +125,7 @@ public final class ClaimOverlayManager {
     /** New claim data arrived (already stored in {@link ClaimData}). */
     void onDataChanged(ClaimIndex newIndex) {
         // Keys encode geometry + style + title, so anything still present is unchanged and can stay on the map.
-        overlayCache.keySet().retainAll(newIndex.keys);
+        overlayCache.keySet().removeIf(k -> !newIndex.keys.contains(shapeKeyOf(k)));
         dirty = true;
         updateButtonTooltip();
     }
@@ -101,7 +146,8 @@ public final class ClaimOverlayManager {
         double viewW = state.blockBounds.maxX - state.blockBounds.minX;
         double pixelsPerBlock = state.displayBounds != null && state.displayBounds.width > 0 && viewW > 0
                 ? state.displayBounds.width / viewW : 0;
-        double minBlocks = pixelsPerBlock > 0 ? MIN_PIXELS / pixelsPerBlock : 0;
+        double minPixels = pixelsPerBlock > 0 && pixelsPerBlock < FAR_PPB ? MIN_PIXELS_FAR : MIN_PIXELS;
+        double minBlocks = pixelsPerBlock > 0 ? minPixels / pixelsPerBlock : 0;
         Window w = windows.get(state.ui);
         boolean needsReload = w == null
                 || !w.dim().equals(state.dimension)
@@ -110,9 +156,10 @@ public final class ClaimOverlayManager {
                 state.blockBounds.maxX + 32, state.blockBounds.maxZ + 32)
                 // zoomed in a lot since the window was built: shrink it so far-away claims are released
                 || (w.maxX() - w.minX()) > Math.max(4 * viewW, 4096)
-                || lodChanged(w.minBlocks(), minBlocks);
+                || lodChanged(w.minBlocks(), minBlocks)
+                || lodStep(w.ppb()) != lodStep(pixelsPerBlock);
         if (needsReload) {
-            windows.put(state.ui, newWindow(state, minBlocks));
+            windows.put(state.ui, newWindow(state, minBlocks, pixelsPerBlock));
             dirty = true;
         }
     }
@@ -159,14 +206,14 @@ public final class ClaimOverlayManager {
             if (o != null) api.remove(o);
             if ((++ops & 63) == 0 && System.nanoTime() > deadline) return;
         }
-        ClaimsConfig cfg = ClaimsConfig.get();
         while (!pendingAdds.isEmpty()) {
-            ClaimShape s = pendingAdds.poll();
-            if (shown.containsKey(s.key())) continue;
-            PolygonOverlay overlay = overlayCache.computeIfAbsent(s.key(), k -> createOverlay(s, cfg));
+            Want want = pendingAdds.poll();
+            String key = want.key();
+            if (shown.containsKey(key)) continue;
+            PolygonOverlay overlay = overlayCache.computeIfAbsent(key, k -> createOverlay(want));
             try {
                 api.show(overlay);
-                shown.put(s.key(), overlay);
+                shown.put(key, overlay);
             } catch (Exception ex) {
                 ClaimsMapClient.LOGGER.warn("JourneyMap rejected claim overlay: {}", ex.toString());
                 pendingAdds.clear();
@@ -178,21 +225,21 @@ public final class ClaimOverlayManager {
 
     private void recompute() {
         ClaimsConfig cfg = ClaimsConfig.get();
-        Map<String, ClaimShape> desired = new HashMap<>();
+        Map<String, Want> desired = new HashMap<>();
         if (cfg.showClaims && ClaimData.hasMap()) {
             for (Map.Entry<Context.UI, Window> e : windows.entrySet()) {
                 if (e.getKey() == Context.UI.Minimap && !cfg.showOnMinimap) continue;
-                collect(e.getValue(), desired);
+                collect(e.getKey(), e.getValue(), desired);
             }
         }
 
-        List<ClaimShape> list = new ArrayList<>(desired.values());
+        List<Want> list = new ArrayList<>(desired.values());
         if (list.size() > cfg.maxOverlays) {
             // Too many to show smoothly: keep the biggest claims (the ones you can actually see when zoomed out).
-            list.sort(Comparator.comparingLong(ClaimOverlayManager::area).reversed());
+            list.sort(Comparator.comparingLong((Want w) -> area(w.shape())).reversed());
             list = new ArrayList<>(list.subList(0, cfg.maxOverlays));
             desired.clear();
-            for (ClaimShape s : list) desired.put(s.key(), s);
+            for (Want w : list) desired.put(w.key(), w);
         }
 
         pendingRemovals.clear();
@@ -202,47 +249,26 @@ public final class ClaimOverlayManager {
 
         // Add closest-to-the-player's-view first so what you're looking at appears immediately.
         Window focus = windows.getOrDefault(Context.UI.Fullscreen, windows.get(Context.UI.Minimap));
-        list.removeIf(s -> shown.containsKey(s.key()));
+        list.removeIf(w -> shown.containsKey(w.key()));
         if (focus != null) {
             double cx = focus.centerX(), cz = focus.centerZ();
-            list.sort(Comparator.comparingDouble(s -> dist2(s, cx, cz)));
+            list.sort(Comparator.comparingDouble(w -> dist2(w.shape(), cx, cz)));
         }
         pendingAdds.clear();
         pendingAdds.addAll(list);
     }
 
-    private void collect(Window w, Map<String, ClaimShape> out) {
-        ClaimIndex index = ClaimData.index();
-        for (ClaimShape s : index.large.getOrDefault(w.dim(), List.of())) {
-            if (intersects(s, w)) out.putIfAbsent(s.key(), s);
-        }
-        Map<Long, List<ClaimShape>> dimGrid = index.grid.get(w.dim());
-        if (dimGrid == null) return;
-        int cMinX = w.minX() >> CELL_SHIFT, cMaxX = w.maxX() >> CELL_SHIFT;
-        int cMinZ = w.minZ() >> CELL_SHIFT, cMaxZ = w.maxZ() >> CELL_SHIFT;
-        long cells = (long) (cMaxX - cMinX + 1) * (cMaxZ - cMinZ + 1);
-        if (cells > dimGrid.size()) {
-            // Zoomed far out: cheaper to walk the populated cells than every cell in view.
-            for (List<ClaimShape> list : dimGrid.values()) addAll(list, out, w);
-        } else {
-            for (int cx = cMinX; cx <= cMaxX; cx++) {
-                for (int cz = cMinZ; cz <= cMaxZ; cz++) {
-                    List<ClaimShape> list = dimGrid.get(cellKey(cx, cz));
-                    if (list != null) addAll(list, out, w);
-                }
-            }
-        }
+    private void collect(Context.UI ui, Window w, Map<String, Want> out) {
+        // forEachInBox reports each claim once even if it spans several grid cells.
+        ClaimData.index().forEachInBox(w.dim(), w.minX(), w.minZ(), w.maxX() + 1, w.maxZ() + 1, s -> {
+            if (Math.max(s.maxX() - s.minX(), s.maxZ() - s.minZ()) < w.minBlocks()) return;
+            Want want = new Want(s, strokeFor(s, w.ppb()), ui);
+            if (want.strokeWidth() == 0 && s.fillOpacity() <= 0) return; // outline-only shape with no outline
+            out.putIfAbsent(want.key(), want);
+        });
     }
 
-    private static void addAll(List<ClaimShape> list, Map<String, ClaimShape> out, Window w) {
-        for (ClaimShape s : list) {
-            if (!intersects(s, w)) continue;
-            if (Math.max(s.maxX() - s.minX(), s.maxZ() - s.minZ()) < w.minBlocks()) continue;
-            out.putIfAbsent(s.key(), s);
-        }
-    }
-
-    private static Window newWindow(UIState state, double minBlocks) {
+    private static Window newWindow(UIState state, double minBlocks, double ppb) {
         double w = state.blockBounds.maxX - state.blockBounds.minX;
         double h = state.blockBounds.maxZ - state.blockBounds.minZ;
         // Load a generous area around the view so normal panning stays inside it.
@@ -251,7 +277,8 @@ public final class ClaimOverlayManager {
                 (int) Math.floor(state.blockBounds.minX - padX), (int) Math.floor(state.blockBounds.minZ - padZ),
                 (int) Math.ceil(state.blockBounds.maxX + padX), (int) Math.ceil(state.blockBounds.maxZ + padZ),
                 minBlocks,
-                (state.blockBounds.minX + state.blockBounds.maxX) / 2, (state.blockBounds.minZ + state.blockBounds.maxZ) / 2);
+                (state.blockBounds.minX + state.blockBounds.maxX) / 2, (state.blockBounds.minZ + state.blockBounds.maxZ) / 2,
+                ppb);
     }
 
     private static boolean lodChanged(double oldMin, double newMin) {
@@ -260,9 +287,6 @@ public final class ClaimOverlayManager {
         return ratio > 1.5 || ratio < 0.66;
     }
 
-    private static boolean intersects(ClaimShape s, Window w) {
-        return s.maxX() >= w.minX() && s.minX() <= w.maxX() && s.maxZ() >= w.minZ() && s.minZ() <= w.maxZ();
-    }
 
     private static long area(ClaimShape s) {
         return (long) (s.maxX() - s.minX()) * (s.maxZ() - s.minZ());
@@ -275,9 +299,10 @@ public final class ClaimOverlayManager {
 
     // ================================================================ overlays
 
-    private PolygonOverlay createOverlay(ClaimShape s, ClaimsConfig cfg) {
+    private PolygonOverlay createOverlay(Want want) {
+        ClaimShape s = want.shape();
         MapPolygon outer = toPolygon(s.outline());
-        ShapeProperties props = style(s);
+        ShapeProperties props = style(s, want.strokeWidth());
         PolygonOverlay overlay;
         if (s.holes().isEmpty()) {
             overlay = new PolygonOverlay(ClaimsMapClient.MOD_ID, s.dimension(), props, outer);
@@ -288,21 +313,18 @@ public final class ClaimOverlayManager {
         }
         overlay.setOverlayGroupName("Claims");
         if (!s.title().isEmpty()) overlay.setTitle(s.title());
-        if (cfg.showOnMinimap) {
-            overlay.setActiveUIs(Context.UI.Fullscreen, Context.UI.Minimap);
-        } else {
-            overlay.setActiveUIs(Context.UI.Fullscreen);
-        }
+        // One overlay per view, so the minimap and the fullscreen map each get the detail for their own zoom.
+        overlay.setActiveUIs(want.ui());
         return overlay;
     }
 
-    /** Claims share a handful of styles; reuse one ShapeProperties per style. */
-    private ShapeProperties style(ClaimShape s) {
-        String key = s.strokeColor() + "/" + s.fillColor() + "/" + s.strokeOpacity() + "/" + s.fillOpacity() + "/" + s.strokeWidth();
+    /** Claims share a handful of styles; reuse one ShapeProperties per style and outline width. */
+    private ShapeProperties style(ClaimShape s, float strokeWidth) {
+        String key = s.strokeColor() + "/" + s.fillColor() + "/" + s.strokeOpacity() + "/" + s.fillOpacity() + "/" + strokeWidth;
         return styleCache.computeIfAbsent(key, k -> new ShapeProperties()
                 .setStrokeColor(s.strokeColor())
-                .setStrokeOpacity(s.strokeOpacity())
-                .setStrokeWidth(s.strokeWidth())
+                .setStrokeOpacity(strokeWidth > 0 ? s.strokeOpacity() : 0f)
+                .setStrokeWidth(strokeWidth)
                 .setFillColor(s.fillColor())
                 .setFillOpacity(s.fillOpacity()));
     }
@@ -337,7 +359,4 @@ public final class ClaimOverlayManager {
                 "Checks for changes every " + cfg.refreshMinutes + " min");
     }
 
-    private static long cellKey(int cx, int cz) {
-        return ClaimIndex.cellKey(cx, cz);
-    }
 }

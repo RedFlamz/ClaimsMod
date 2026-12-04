@@ -46,10 +46,17 @@ java {
     targetCompatibility = JavaVersion.VERSION_25
 }
 
-// Copy the built jar into the Prism instances (prism_mods_dirs, ';'-separated), replacing older builds of this mod.
+// Optional dev convenience: copy the built jar into launcher instances listed in local.properties
+// (prism_mods_dirs, ';'-separated), replacing older builds of this mod. Skipped when not configured.
+def localProps = new Properties()
+def localFile = file('local.properties')
+if (localFile.exists()) localFile.withInputStream { localProps.load(it) }
+def prismDirs = (localProps.getProperty('prism_mods_dirs') ?: '').trim()
+
 def installToPrism = tasks.register('installToPrism') {
     dependsOn tasks.named('jar')
-    def modsDirs = project.prism_mods_dirs.split(';').collect { file(it.trim()) }
+    onlyIf { !prismDirs.isEmpty() }
+    def modsDirs = prismDirs.isEmpty() ? [] : prismDirs.split(';').collect { file(it.trim()) }
     def jarFile = tasks.named('jar').flatMap { it.archiveFile }
     inputs.file(jarFile)
     doLast {

@@ -27,7 +27,7 @@ public class ClaimsMixinPlugin implements IMixinConfigPlugin {
         return switch (name) {
             case "WorldMapHighlighterRegistryMixin", "WorldMapHighlightApplyMixin", "GuiMapMixin" -> loaded("xaeroworldmap");
             case "MinimapHighlighterRegistryMixin" -> minimap();
-            case "WorldMapHighlighterAccessor" -> minimap() && loaded("xaeroworldmap");
+            case "WorldMapHighlighterAccessor", "MinimapWorldMapRenderMixin" -> minimap() && loaded("xaeroworldmap");
             default -> true;
         };
     }

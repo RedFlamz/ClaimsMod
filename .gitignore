@@ -8,7 +8,11 @@ run/
 logs/
 *.log
 
+# Machine-specific settings (e.g. where to install the built jar)
+local.properties
+
 # IDE
+bin/
 .vscode/
 .idea/
 *.iml

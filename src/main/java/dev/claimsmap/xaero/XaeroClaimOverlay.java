@@ -46,15 +46,31 @@ public final class XaeroClaimOverlay {
         if (cfg.showClaims && ClaimData.hasMap()) {
             int x1 = (int) Math.floor(cameraX - halfW / scale) - 2, x2 = (int) Math.ceil(cameraX + halfW / scale) + 2;
             int z1 = (int) Math.floor(cameraZ - halfH / scale) - 2, z2 = (int) Math.ceil(cameraZ + halfH / scale) + 2;
-            double minBlocks = MIN_PIXELS / scale;
-            double line = LINE_PIXELS / scale;
-            ClaimData.index().forEachInBox(dim, x1, z1, x2, z2, s -> {
-                int w = s.maxX() - s.minX(), h = s.maxZ() - s.minZ();
-                if (Math.max(w, h) < minBlocks) return;
-                drawShape(pose, vc, s, camX, camZ, line, x1, z1, x2, z2);
-            });
+            drawBox(pose, vc, dim, camX, camZ, x1, z1, x2, z2, LINE_PIXELS / scale, MIN_PIXELS / scale);
         }
         XaeroMapScreen.drawSelection(pose, vc, camX, camZ, LINE_PIXELS / scale);
+    }
+
+    /**
+     * Xaero's Minimap when it shows World Map imagery (the default with both mods): the pose is in blocks with
+     * the origin at the player's block, the view is [x1, x2) x [z1, z2). {@code zoom} is the minimap zoom.
+     */
+    public static void drawMinimap(Matrix4f pose, VertexConsumer vc, ResourceKey<Level> dim, int playerX, int playerZ,
+                                   int x1, int z1, int x2, int z2, double zoom) {
+        if (dim == null || vc == null) return;
+        ClaimsConfig cfg = ClaimsConfig.get();
+        if (!cfg.showClaims || !cfg.showOnMinimap || !ClaimData.hasMap()) return;
+        double perBlock = zoom > 0 ? zoom : 1;
+        drawBox(pose, vc, dim, playerX, playerZ, x1, z1, x2, z2, 1.5 / perBlock, 0.75 / perBlock);
+    }
+
+    private static void drawBox(Matrix4f pose, VertexConsumer vc, ResourceKey<Level> dim, int originX, int originZ,
+                                int x1, int z1, int x2, int z2, double line, double minBlocks) {
+        ClaimData.index().forEachInBox(dim, x1, z1, x2, z2, s -> {
+            int w = s.maxX() - s.minX(), h = s.maxZ() - s.minZ();
+            if (Math.max(w, h) < minBlocks) return;
+            drawShape(pose, vc, s, originX, originZ, line, x1, z1, x2, z2);
+        });
     }
 
     private static void drawShape(Matrix4f pose, VertexConsumer vc, ClaimShape s, int camX, int camZ, double line,
