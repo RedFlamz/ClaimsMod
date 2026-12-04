@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "id": "claimsmap",
+  "version": "Beta 1.0",
+  "name": "Map Claims",
+  "description": "Shows land claims from squaremap web maps on JourneyMap or Xaero's Minimap / World Map (needs at least one of them). With JourneyMap it can also fill unexplored map areas from the web map's tiles. Comes set up for the Blossomcraft servers (detected automatically from the tab list); other squaremap servers can be added in config/claimsmap.json.",
+  "authors": ["RedFlamz"],
+  "license": "MIT",
+  "icon": "assets/claimsmap/textures/gui/claims.png",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["dev.claimsmap.ClaimsMapClient"],
+    "journeymap": ["dev.claimsmap.ClaimsJourneyMapPlugin"],
+    "modmenu": ["dev.claimsmap.ModMenuIntegration"]
+  },
+  "mixins": ["claimsmap.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.20.0",
+    "minecraft": ">=26.1",
+    "java": ">=25",
+    "fabric-lifecycle-events-v1": "*",
+    "fabric-key-mapping-api-v1": "*"
+  },
+  "suggests": {
+    "journeymap": "*",
+    "xaerominimap": "*",
+    "xaeroworldmap": "*",
+    "modmenu": "*"
+  },
+  "breaks": {
+    "xaerominimap": "<26.6.1",
+    "xaeroworldmap": "<1.47.1"
+  }
+}

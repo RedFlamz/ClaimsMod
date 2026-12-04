@@ -1,0 +1,69 @@
+plugins {
+    // Minecraft 26.1+ ships unobfuscated, so the non-remapping Loom plugin is used.
+    id 'net.fabricmc.fabric-loom' version '1.19.7'
+}
+
+version = project.mod_version
+group = project.maven_group
+
+base {
+    archivesName = project.archives_base_name
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+
+    // Client tick event + key bindings; the instance already ships the full Fabric API.
+    implementation fabricApi.module('fabric-lifecycle-events-v1', project.fabric_version)
+    implementation fabricApi.module('fabric-key-mapping-api-v1', project.fabric_version)
+
+    // Map mods (all optional at runtime; at least one must be installed - checked in ClaimsMapClient).
+    // JourneyMap API v2 (extracted from journeymap-fabric-26.1.2-6.0.10.jar). JourneyMap provides it at runtime.
+    compileOnly files('libs/journeymap-api-fabric-2.0.0-26.1.jar')
+    // Xaero's mods have no separate API jar: compile against the mod jars (All Rights Reserved - never shipped).
+    compileOnly files('libs/xaerominimap-fabric-26.1.2-26.6.2.jar')
+    compileOnly files('libs/xaeroworldmap-fabric-26.1.2-1.47.2.jar')
+    compileOnly files('libs/xaerolib-fabric-26.1.2-1.8.5.jar') // nested in the World Map jar (GuiMap's superclass)
+    // Mod Menu (optional at runtime) for the config screen entrypoint.
+    compileOnly files('libs/modmenu-18.0.2.jar')
+}
+
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('fabric.mod.json') {
+        expand 'version': project.version
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    it.options.release = 25
+    it.options.encoding = 'UTF-8'
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_25
+    targetCompatibility = JavaVersion.VERSION_25
+}
+
+// Copy the built jar into the Prism instances (prism_mods_dirs, ';'-separated), replacing older builds of this mod.
+def installToPrism = tasks.register('installToPrism') {
+    dependsOn tasks.named('jar')
+    def modsDirs = project.prism_mods_dirs.split(';').collect { file(it.trim()) }
+    def jarFile = tasks.named('jar').flatMap { it.archiveFile }
+    inputs.file(jarFile)
+    doLast {
+        def src = jarFile.get().asFile
+        modsDirs.each { modsDir ->
+            if (!modsDir.isDirectory()) {
+                throw new GradleException("Prism mods folder not found: ${modsDir}")
+            }
+            modsDir.listFiles().findAll { it.name ==~ /(claimsmap|journeymap-claims|map-claims)-.*\.jar/ }.each { it.delete() }
+            java.nio.file.Files.copy(src.toPath(), new File(modsDir, src.name).toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            logger.lifecycle("Installed ${src.name} -> ${modsDir}")
+        }
+    }
+}
+
+tasks.named('build') { finalizedBy installToPrism }

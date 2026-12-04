@@ -1,0 +1,13 @@
+{
+  "key.category.claimsmap.main": "Map Claims",
+  "key.claimsmap.toggle_claims": "Show/hide claims",
+  "key.claimsmap.toggle_fill": "Show/hide map fill",
+  "key.claimsmap.choose_server": "Choose server for this world",
+  "gui.claimsmap.server": "Map Claims: server (%s)...",
+  "gui.claimsmap.fill_start": "Map Fill: start area here",
+  "gui.claimsmap.fill_empty": "Map Fill: fill to here, unexplored only (%sx%s)",
+  "gui.claimsmap.fill_override": "Map Fill: fill to here, override (%sx%s)",
+  "gui.claimsmap.fill_cancel": "Map Fill: cancel selection",
+  "gui.claimsmap.fill_reimport": "Map Fill: re-import area #%s",
+  "gui.claimsmap.fill_delete": "Map Fill: delete area #%s"
+}

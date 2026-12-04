@@ -1,0 +1,17 @@
+# Private handoff notes
+DEV_NOTES.txt
+
+# Build output / caches
+build/
+.gradle/
+run/
+logs/
+*.log
+
+# IDE
+.vscode/
+.idea/
+*.iml
+
+# Third-party jars used only for compiling (JourneyMap is All Rights Reserved - don't redistribute)
+libs/*.jar

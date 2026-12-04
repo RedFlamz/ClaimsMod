@@ -1,0 +1,17 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.claimsmap.mixin",
+  "plugin": "dev.claimsmap.mixin.ClaimsMixinPlugin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "GuiMapMixin",
+    "MinimapHighlighterRegistryMixin",
+    "WorldMapHighlightApplyMixin",
+    "WorldMapHighlighterAccessor",
+    "WorldMapHighlighterRegistryMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
