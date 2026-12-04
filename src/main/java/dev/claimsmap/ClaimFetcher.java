@@ -225,7 +225,7 @@ public final class ClaimFetcher {
         if (!force && Files.exists(cacheFile) && Files.exists(etagFile)) etag = Files.readString(etagFile).trim();
         HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(url))
                 .timeout(Duration.ofSeconds(60))
-                .header("User-Agent", "MapClaims/beta-1.2")
+                .header("User-Agent", "MapClaims/beta-1.3")
                 .header("Accept-Encoding", "gzip");
         if (etag != null && !etag.isEmpty()) b.header("If-None-Match", etag);
         HttpResponse<InputStream> resp = HTTP.send(b.GET().build(), HttpResponse.BodyHandlers.ofInputStream());
@@ -282,7 +282,7 @@ public final class ClaimFetcher {
     public static byte[] httpGet(String url) throws IOException, InterruptedException {
         HttpRequest req = HttpRequest.newBuilder(URI.create(url))
                 .timeout(Duration.ofSeconds(60))
-                .header("User-Agent", "MapClaims/beta-1.2")
+                .header("User-Agent", "MapClaims/beta-1.3")
                 .header("Accept-Encoding", "gzip")
                 .GET().build();
         HttpResponse<InputStream> resp = HTTP.send(req, HttpResponse.BodyHandlers.ofInputStream());
